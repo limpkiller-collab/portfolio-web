@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>포트폴리오</title></head>
+<body style="margin:0;background:#0b0f1a">
+<div id="ssoGate" style="display:flex;position:fixed;inset:0;background:#0b0f1a;color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:16px;font:16px/1.5 -apple-system,sans-serif;text-align:center;padding:24px">
+  <div id="ssoMsg">확인 중…</div>
+  <a id="ssoLink" style="display:none;min-height:44px;line-height:44px;padding:0 22px;border-radius:10px;background:#3182f6;color:#fff;text-decoration:none">인증하고 계속</a>
+</div>
+<script>
+(function(){
+  /* 설정. 운영 반영 때 이 두 줄만 확인한다. */
+  var API=window.ASSET_API||'https://script.google.com/macros/s/AKfycbzmgwREoYAoZ8QqEa-UVEcQNhWGvsTq9F39pYWgVDTt7Y9oYn7ZA0xTZ19cP0726A6deg/exec';
+  var PORTAL=window.ASSET_PORTAL||'https://script.google.com/macros/s/AKfycbz73it9SiPDt2jp7u6w0BWPGKpAEtnpTUuaUbiPl053p4r17TjkDsvt3Y6lMd-WooZZgw/exec?app=asset';
+  /* 세션 값은 변수에만 둔다(저장소에 두면 같은 도메인의 다른 페이지가 읽을 수 있다). 새로고침·복귀 때는 발급처에서 다시 받는다. */
+  var S=window.SSO={sid:'',refresh:function(){location.href=PORTAL;}};
+
+  function show(msg){
+    document.getElementById('ssoMsg').textContent=msg;
+    var l=document.getElementById('ssoLink');l.href=PORTAL;l.style.display='inline-block';
+    document.getElementById('ssoGate').style.display='flex';
+  }
+  /* text/plain 본문이라 사전 확인(preflight) 없이 전송된다. */
+  function post(fn,args,sid){
+    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],sid:sid})}).then(function(r){return r.json();});
+  }
+  /* google.script.run 호환: SSO.run.withSuccessHandler(f).withFailureHandler(g).함수(인자...) */
+  function chain(ok,fail){
+    return new Proxy({},{get:function(_,k){
+      if(k==='withSuccessHandler') return function(f){return chain(f,fail);};
+      if(k==='withFailureHandler') return function(f){return chain(ok,f);};
+      if(k==='withUserObject') return function(){return chain(ok,fail);};
+      return function(){
+        var a=[].slice.call(arguments);
+        S.ready.then(function(){return post(k,a,S.sid);}).then(function(j){
+          if(j&&j.ok){ok&&ok(j.result);} else {throw new Error((j&&j.error)||'요청 실패');}
+        }).catch(function(e){ if(fail){fail(e);} else {console.error(e);} });
+      };
+    }});
+  }
+  Object.defineProperty(S,'run',{get:function(){return chain(null,null);}});
+     /* 화면의 "GAS 웹앱에서만 동작" 검사 통과용 */
+
+  S.ready=(async function(){
+    var tok=(location.hash||'').replace(/^#/,'');
+    if(tok){
+      history.replaceState(null,'',location.pathname+location.search);
+      var r=await post('ssoStart',[tok]);
+      if(r.ok){S.sid=r.sid;return;}
+      show('인증 실패('+(r.reason||r.error||'')+'). 발급처에서 다시 시작해 주세요.');
+      throw new Error('AUTH_REQUIRED');
+    }
+    show('인증이 필요합니다.');
+    throw new Error('AUTH_REQUIRED');
+  })();
+
+  function fill(t){
+    return t.replace(/<\?!?=\s*JSON\.stringify\(webappUrl\)\s*\?>/g,'""')
+      .replace(/<\?!?=\s*embedMode \? 'true' : 'false'\s*\?>/g,'false')
+      .replace(/<\?!?=\s*navTarget \|\| ""\s*\?>/g,'')
+      .replace(/<\?!?=\s*embedTheme\s*\?>/g,'');
+  }
+  S.ready.then(function(){return fetch('dashboard.tpl.html').then(function(r){return r.text();});}).then(function(t){
+    document.open();document.write(fill(t));document.close();
+  }).catch(function(e){
+    if(e&&e.message==='AUTH_REQUIRED')return;
+    document.getElementById('ssoMsg').textContent='불러오지 못했습니다: '+((e&&e.message)||e);
+  });
+})();
+</script></body></html>

@@ -12,7 +12,7 @@
 (function(){
   /* 설정. 운영 반영 때 이 두 줄만 확인한다. */
   var API=window.ASSET_API||'https://script.google.com/macros/s/AKfycbzmgwREoYAoZ8QqEa-UVEcQNhWGvsTq9F39pYWgVDTt7Y9oYn7ZA0xTZ19cP0726A6deg/exec';
-  var PORTAL=window.ASSET_PORTAL||'https://script.google.com/macros/s/AKfycbz73it9SiPDt2jp7u6w0BWPGKpAEtnpTUuaUbiPl053p4r17TjkDsvt3Y6lMd-WooZZgw/exec?app=asset';
+  var PORTAL=window.ASSET_PORTAL||'https://script.google.com/macros/s/AKfycbz73it9SiPDt2jp7u6w0BWPGKpAEtnpTUuaUbiPl053p4r17TjkDsvt3Y6lMd-WooZZgw/exec?app=port';
   /* 세션 값은 변수에만 둔다(저장소에 두면 같은 도메인의 다른 페이지가 읽을 수 있다). 새로고침·복귀 때는 발급처에서 다시 받는다. */
   var S=window.SSO={sid:'',refresh:function(){location.href=PORTAL;}};
 

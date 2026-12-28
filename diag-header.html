@@ -75,6 +75,8 @@ button.on{background:var(--accent);border-color:var(--accent);color:#fff}
     <button id="b3" class="on">맥박 점</button>
     <button id="b4">화면 축소</button>
   </div>
+  <p style="margin:10px 0 6px">운영 화면은 로그인 뒤 문서를 통째로 다시 씁니다. 아래 버튼이 그 과정을 그대로 재현합니다.</p>
+  <div class="btns"><button id="b5" style="background:rgba(255,255,255,.14)">문서 교체 방식으로 다시 그리기</button></div>
 </div>
 
 <div id="filler"></div>
@@ -103,6 +105,22 @@ button.on{background:var(--accent);border-color:var(--accent);color:#fff}
     });
   }
   wire('b1','bg-fixed'); wire('b2','cards-blur'); wire('b3','dot-anim'); wire('b4','zoomed');
+
+  // 운영 화면과 같은 방식: document.open/write/close 로 문서를 통째로 교체한다.
+  // 스크립트는 빼서 무한 반복을 막고, 교체 뒤에도 제목이 선명한지 보게 한다.
+  document.getElementById('b5').addEventListener('click', function(){
+    var clone = document.documentElement.cloneNode(true);
+    var s = clone.querySelectorAll('script');
+    for (var i = 0; i < s.length; i++) s[i].parentNode.removeChild(s[i]);
+    var g = clone.querySelector('.guide');
+    if (g) g.innerHTML = '<b>문서를 교체했습니다</b><br>운영 화면과 같은 방식(document.write)으로 다시 그렸습니다. '
+                       + '위 제목이 <b>지금 흐려졌는지</b> 보세요. 원래대로 돌리려면 새로고침하세요.';
+    var p = clone.querySelector('.panel');
+    if (p) p.parentNode.removeChild(p);
+    var html = '<!DOCTYPE html>' + clone.outerHTML;
+    window.scrollTo(0, 0);
+    document.open(); document.write(html); document.close();
+  });
 
   function px(v){ return (v == null ? '-' : Math.round(v * 1000) / 1000); }
   var vv = window.visualViewport || {};

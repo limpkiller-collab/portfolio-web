@@ -47,7 +47,7 @@
     if(tok){
       history.replaceState(null,'',location.pathname+location.search);
       var r=await post('ssoStart',[tok]);
-      if(r.ok){S.sid=r.sid;return;}
+      if(r.ok){S.sid=r.sid;try{window.__BOOT_DATA__=r.boot?(typeof r.boot==='string'?JSON.parse(r.boot):r.boot):null;}catch(_e){window.__BOOT_DATA__=null;}return;}
       show('인증 실패('+(r.reason||r.error||'')+'). 발급처에서 다시 시작해 주세요.');
       throw new Error('AUTH_REQUIRED');
     }
@@ -61,11 +61,27 @@
       .replace(/<\?!?=\s*navTarget \|\| ""\s*\?>/g,'')
       .replace(/<\?!?=\s*embedTheme\s*\?>/g,'');
   }
-  S.ready.then(function(){return fetch('dashboard.tpl.html').then(function(r){return r.text();});}).then(function(t){
-    document.open();document.write(fill(t));document.close();
-  }).catch(function(e){
-    if(e&&e.message==='AUTH_REQUIRED')return;
-    document.getElementById('ssoMsg').textContent='불러오지 못했습니다: '+((e&&e.message)||e);
+  /* [2026-12-28] 화면 파일은 인증을 기다리지 않고 동시에 내려받는다.
+     인증 왕복이 실측 약 2초라, 그 대기 시간 안에 223KB(gzip) 내려받기를 숨긴다. */
+  var tplP = fetch('dashboard.tpl.html').then(function(r){
+    if(!r.ok) throw new Error('화면 파일 HTTP '+r.status);
+    return r.text();
   });
+  function writeDoc(t){ document.open(); document.write(fill(t)); document.close(); }
+  function failDoc(e){
+    if(e&&e.message==='AUTH_REQUIRED') return;
+    var m=document.getElementById('ssoMsg');
+    if(m) m.textContent='불러오지 못했습니다: '+((e&&e.message)||e);
+  }
+  /* 이 기기에 직전 화면이 남아 있으면 인증을 기다리지 않고 먼저 그린다.
+     최신 데이터는 인증이 끝난 뒤 화면 안에서 교체한다.
+     서버 데이터는 sid 없이 받을 수 없으므로, 먼저 보이는 것은 이 기기에 이미 있던 값뿐이다. */
+  var hasCache=false; try{ hasCache=!!localStorage.getItem('portfolio_cache_session'); }catch(e){}
+  if(hasCache){
+    S.ready.catch(function(){});   /* 처리되지 않은 거부 경고 방지 — 실패는 화면 안에서 알린다 */
+    tplP.then(writeDoc).catch(failDoc);
+  } else {
+    S.ready.then(function(){return tplP;}).then(writeDoc).catch(failDoc);
+  }
 })();
 </script></body></html>

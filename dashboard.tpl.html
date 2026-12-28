@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <!--
-  ★ 포트폴리오 대시보드 HTML v68.2 (2026.12.28) — AppScript v24.36 + ai.gs v2.7 필요
+  ★ 포트폴리오 대시보드 HTML v68.3 (2026.12.28) — AppScript v24.36 + ai.gs v2.7 필요
+  ── v68.3 변경사항 ── 📱 아이폰 헤더 글자 흐림 수정
+  🐛 제목·기준시각·헤더 버튼만 흐릿하고 바로 아래 마켓 카드부터는 선명했다(사용자 캡처).
+     흐린 범위가 .header에서 정확히 끝나므로 .header가 통째로 합성 레이어가 되어
+     저해상도로 래스터화된 것으로 판단. 레이어를 만드는 요인이 헤더 안에 둘 있었다.
+     ① .hd-btn·.sync-chip의 backdrop-filter  ② .subtitle::after의 transform 애니메이션
+     → 터치 기기에서만 둘 다 끈다(버튼은 불투명 면, 맥박은 깜빡임만 정지. 데스크톱은 그대로).
+  ※ v68.2에서 will-change만 뺀 것으로는 해결되지 않았다. 애니메이션 자체가 레이어를 만든다.
+     진단 페이지(긴 스크롤·고정 배경·유리 카드·zoom·문서교체)에서는 전부 선명했는데,
+     그 페이지 헤더에는 backdrop-filter 버튼이 없어 조건이 빠져 있었다.
   ── v68.2 변경사항 ── 🖼 OS 이모지 전면 제거 + 모바일 히트맵 차트 + 상단 흐림 수정
   · 히트맵 셀 재탭(모바일) → 거래내역 표 대신 주가 차트를 연다. 차트 창에 거래내역이 함께 들어 있다.
     PC 클릭은 기존대로 거래내역(사용자 선택).
@@ -2331,6 +2340,17 @@ body{background-image:radial-gradient(60vw 50vh at 8% -10%,var(--glow1),transpar
   .hd-btn span{display:none}
   .hd-btn{min-width:40px;padding:0 10px}
   .sync-chip .sync-lbl{display:none}
+}
+/* ★ [v68.3] 아이폰에서 헤더 글자(제목·기준시각·버튼)만 흐릿하던 문제.
+   흐린 범위가 .header에서 정확히 끝나고 바로 아래 마켓 카드부터 선명했다 → .header가 통째로
+   합성 레이어가 되어 저해상도로 그려진 것으로 판단. 레이어를 만드는 요인이 헤더 안에 둘 있었다.
+     ① .hd-btn·.sync-chip의 backdrop-filter(유리 효과)
+     ② .subtitle::after의 transform 애니메이션 (v68.2에서 will-change만 뺐고 애니메이션은 남아 있었다)
+   터치 기기에서만 둘 다 끈다. 버튼은 불투명 면으로 바꿔 모양을 유지하고, 맥박 점은 깜빡임만 멈춘다
+   (점 자체는 ::before로 그대로 보인다). 데스크톱은 기존 유리 효과를 유지한다. */
+@media (hover:none), (pointer:coarse){
+  .hd-btn,.sync-chip{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .header-left .subtitle::after{animation:none;opacity:0}
 }
 /* 탭바 SVG 아이콘 */
 .tab-btn{display:inline-flex;align-items:center;gap:7px}
@@ -11960,7 +11980,7 @@ function renderExecTracker(){
 
 
 /* [v62.11] 배포 확인용 빌드 마커 — 콘솔에서 window.__BUILD__ 로 확인 */
-window.__BUILD__='v68.2';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
+window.__BUILD__='v68.3';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
 </script>
 
 <script>

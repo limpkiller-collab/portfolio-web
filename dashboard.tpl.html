@@ -1,6 +1,25 @@
 <!DOCTYPE html>
 <!--
-  ★ 포트폴리오 대시보드 HTML v68.0 (2026.12.28) — AppScript v24.36 + ai.gs v2.7 필요
+  ★ 포트폴리오 대시보드 HTML v68.2 (2026.12.28) — AppScript v24.36 + ai.gs v2.7 필요
+  ── v68.2 변경사항 ── 🖼 OS 이모지 전면 제거 + 모바일 히트맵 차트 + 상단 흐림 수정
+  · 히트맵 셀 재탭(모바일) → 거래내역 표 대신 주가 차트를 연다. 차트 창에 거래내역이 함께 들어 있다.
+    PC 클릭은 기존대로 거래내역(사용자 선택).
+  · 이모지를 선 굵기 1.8 단색 SVG로 교체: 닫기 15곳, 목표자산·목표비중·데이터조회 제목,
+    주가차트 버튼 2곳, 티커 돋보기, 테마 해/달, Watchlist 도달·근접 배지. uiIcon(name) 헬퍼와 .ui-ic 사용.
+    아이콘이 필요 없는 문구 장식(마일스톤·달성·배당·환전·현금·계산식·해석 등)과 경고·완료 표시는 기호만 뺐다
+    — 색으로 이미 구분되고, textContent 자리에는 SVG를 넣을 수 없다.
+  · 상단 제목이 아이폰에서 흐릿하던 문제: .header-left .subtitle::after의 will-change 제거.
+    7px 점 하나의 맥박 애니메이션이 .header-left를 영구 합성 레이어로 만들어 글자가 저해상도로 그려졌다.
+  ── v68.1 변경사항 ── 📦 d3 경량화 (기능 변화 없음)
+  🔍 히트맵이 쓰는 d3 API는 hierarchy·treemap·treemapSquarify·select 4종뿐이었다
+     (scale·axis·transition·geo·force는 0건 확인). 통합판 d3.min.js를 두 꾸러미로 교체.
+     원본 280,622B → 28,187B (−90%), gzip 92,545B → 10,037B (−89%).
+     두 UMD가 `d3 = d3 || {}`로 전역에 합쳐져 호출부는 한 줄도 고치지 않았다.
+  🛡️ 로드 판정을 `typeof window.d3`에서 _d3Ready()(필요 함수 4종 존재 확인)로 바꿨다 —
+     나눠 싣는 구조에서는 한쪽만 로드돼도 예전 검사는 통과해 그리다 실패할 수 있었다.
+  근거: 2026-12-28 실측에서 모바일 회선 대역폭 경쟁이 첫 화면을 늦추는 주범이었고,
+     preload로 순서를 바꾸는 시도는 화면을 2.6초 늦춰 역효과였다(build.py 주석 참조).
+     받을 양 자체를 줄이는 것이 유일하게 통하는 방법이다.
   ※ v67.x는 파일 안에서 '디자인 개편 v67.0~v67.3' 라벨로 이미 쓰고 있어 건너뛰고 v68.0을 붙였다.
   ── v68.0 변경사항 ── ⚡ 첫 로딩 단축 + 스낵바 재디자인
   🩺 진단(2026-12-28 실측): Apps Script 웹앱 POST 왕복이 서버 작업과 무관하게 1.88~2.09초로 고정이다
@@ -552,7 +571,13 @@
 <script defer src="chart.umd.min.js"></script>
 <script defer src="chartjs-adapter-date-fns.bundle.min.js"></script>
 <!-- ★ [v53.7] 보유종목 히트맵용 D3.js v7 (treemap squarified) -->
-<script src="d3.min.js" defer></script>
+<!-- ★ [v68.1] 통합판 d3.min.js(280KB)에서 실제 쓰는 API가 4종뿐이라 두 꾸러미로 교체했다.
+     hierarchy·treemap·treemapSquarify → d3-hierarchy / select 등 렌더 체인 → d3-selection.
+     둘 다 UMD가 `d3 = d3 || {}`로 전역에 합쳐지므로 로드 순서는 무관하고 호출부는 그대로다.
+     원본 280,622B → 28,187B (gzip 92,545B → 10,037B). 통합판은 output/temp/d3통합판_v68.1이전_2026.12.28/.
+     ⚠️ scale·axis·transition·geo 등 다른 d3 기능을 쓰려면 해당 꾸러미를 따로 추가해야 한다. -->
+<script src="d3-hierarchy.min.js" defer></script>
+<script src="d3-selection.min.js" defer></script>
 <style>
 :root{--bg:#0f1117;--surface:#1a1d27;--surface2:#222636;--border:#2e3250;--text:#e8ecf0;--muted:#8b92a9;--accent:#6b7cff;--green:#2fc79a;--red:#ff6b57;--yellow:#f59e0b;--purple:#a855f7;--cyan:#06b6d4;--orange:#f97316;--radius:14px;--radius-pill:99px;--gap:16px;--shadow-card:0 12px 32px -16px rgba(0,0,0,.45);--shadow-card-hover:0 18px 44px -18px rgba(0,0,0,.62);--border-hover:#3d4270;}
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -591,7 +616,10 @@ html{scroll-behavior:smooth;}body{font-family:'Pretendard Variable',Pretendard,-
       아이폰에서 스크롤 내내 메인스레드를 점유). 겉모습은 동일하되 합성만으로 처리된다.
       ::before = 고정 도트 / ::after = 확산하는 링 */
 .header-left .subtitle::before,.header-left .subtitle::after{content:'';position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--green);}
-.header-left .subtitle::after{opacity:.45;animation:livePulse 2.2s ease-out infinite;will-change:transform,opacity;}
+/* ★ [v68.2] will-change 제거 — 이 한 줄이 .header-left를 영구 합성 레이어로 승격시켜,
+   iOS에서 같은 레이어에 얹힌 제목·기준시각 글자가 저해상도로 그려져 흐릿하게 보였다(사용자 보고).
+   7px 점 하나의 맥박 애니메이션에는 필요 없는 힌트라 빼도 성능 차이가 없다. */
+.header-left .subtitle::after{opacity:.45;animation:livePulse 2.2s ease-out infinite;}
 @keyframes livePulse{0%{transform:scale(1);opacity:.45}70%{transform:scale(2.8);opacity:0}100%{transform:scale(2.8);opacity:0}}
 @media(prefers-reduced-motion:reduce){.header-left .subtitle::after{animation:none;opacity:0;}}
 .header-right{display:flex;gap:20px;align-items:center;flex-wrap:wrap;}
@@ -886,9 +914,9 @@ tbody td{padding:10px 14px;white-space:nowrap;font-size:13.5px;font-variant-nume
 .wl-target{color:var(--muted);font-size:13px;}
 /* ★ [v53.15] 도달/임박 셀 강조 — 배경 + 아이콘으로 의사결정 시그널 강화 */
 .wl-near{color:var(--yellow)!important;font-weight:600;background:rgba(245,158,11,.18);}
-.wl-near::before{content:'⚡ ';font-size:11px;}
+.wl-near::before{content:'';}
 .wl-hit{color:var(--green)!important;font-weight:700;background:rgba(47,199,154,.22);}
-.wl-hit::before{content:'✓ ';font-weight:800;}
+.wl-hit::before{content:'';font-weight:800;}
 /* ★ [v53.15] 52주 위치 게이지바 ─────────────────────────── */
 .wl-pos-cell{min-width:90px;}
 /* ★ [v53.17] 자식 요소가 마우스 호버 이벤트를 가로채지 않도록 → td의 title 툴팁이 정상 작동 */
@@ -1097,6 +1125,11 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;}
 .toast.error .tico{color:var(--red);}
 .toast.error{border-color:color-mix(in srgb,var(--red) 45%,var(--border));}
 @media (prefers-reduced-motion:reduce){.toast{transition:opacity .18s ease;transform:translate(-50%,0);}}
+/* ★ [v68.2] 글자 옆에 두는 선 아이콘 — 글자 크기를 따라가고 광학 중심을 맞춘다 */
+.ui-ic{width:1.08em;height:1.08em;flex:none;vertical-align:-.17em;display:inline-block;}
+button .ui-ic,h3 .ui-ic{margin-right:.4em;}
+button .ui-ic:only-child,.modal-close .ui-ic{margin-right:0;}
+.modal-close .ui-ic{width:17px;height:17px;vertical-align:middle;}
 .footer{text-align:center;color:var(--muted);font-size:12px;padding:14px;line-height:1.6;}
 
 /* Layout Panel */
@@ -2390,7 +2423,7 @@ body{font-variant-numeric:tabular-nums}
       <span class="sb-lgo"><svg viewBox="0 0 24 24"><polyline points="4 17 9 11 13 14 20 6"/><polyline points="15 6 20 6 20 11"/></svg></span>
       <b>포트폴리오</b>
     </span>
-    <button class="sb-close" onclick="closeSidebar()" title="닫기" aria-label="닫기">✕</button>
+    <button class="sb-close" onclick="closeSidebar()" title="닫기" aria-label="닫기"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </div>
   <div class="sb-scroll">
 
@@ -2879,7 +2912,7 @@ body{font-variant-numeric:tabular-nums}
     <!-- ★ [v53.14] 워치리스트 종목 추가 모달 — 거래내역 모달(txModal)과 동일 클래스 구조로 재작성 (배경 카드 가시성 확보) -->
     <div class="modal-backdrop" id="wlModal">
       <div class="modal-box">
-        <div class="modal-head"><h3 id="wlModalTitle">＋ Watchlist 종목 추가</h3><button class="modal-close" onclick="closeWlModal()">✕</button></div>
+        <div class="modal-head"><h3 id="wlModalTitle">＋ Watchlist 종목 추가</h3><button class="modal-close" onclick="closeWlModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
         <div class="modal-body">
           <div class="form-row2">
             <div class="form-group">
@@ -2913,7 +2946,7 @@ body{font-variant-numeric:tabular-nums}
     <!-- ★ [v53.16] 52W 위치 등급 임계값 설정 모달 -->
     <div class="modal-backdrop" id="wlThresholdsModal">
       <div class="modal-box">
-        <div class="modal-head"><h3>고점대비 위치 임계값 설정</h3><button class="modal-close" onclick="closeWlThresholdsModal()">✕</button></div>
+        <div class="modal-head"><h3>고점대비 위치 임계값 설정</h3><button class="modal-close" onclick="closeWlThresholdsModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
         <div class="modal-body">
           <div style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6;">
             52주 고점대비 하락률(%)을 4단계로 분류하는 임계값입니다. 많이 빠질수록 매수강도↑<br>
@@ -3078,7 +3111,7 @@ body{font-variant-numeric:tabular-nums}
       <div class="modal-backdrop" id="etOverviewModal" onclick="if(event.target===this)etOverviewClose()">
         <div class="modal-box" role="dialog" aria-modal="true" aria-label="계획 개요">
           <div class="modal-head"><h3>계획 개요</h3>
-            <button class="modal-close" onclick="etOverviewClose()" aria-label="닫기">✕</button></div>
+            <button class="modal-close" onclick="etOverviewClose()" aria-label="닫기"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
           <div class="modal-body"><div class="et-ov" id="etOvBody"></div></div>
         </div>
       </div>
@@ -3257,7 +3290,7 @@ body{font-variant-numeric:tabular-nums}
   <div class="modal-box">
     <div class="modal-head">
       <h3><span id="pcTicker">-</span> 주가 차트</h3>
-      <button class="modal-close" onclick="closePriceChart()">✕</button>
+      <button class="modal-close" onclick="closePriceChart()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div class="price-chart-header">
       <span class="price-chart-ticker" id="pcTickerLg">-</span>
@@ -3284,7 +3317,7 @@ body{font-variant-numeric:tabular-nums}
   <div class="modal-box tx-detail-box">
     <div class="modal-head">
       <h3><span id="txDetailTicker">-</span> 거래 내역</h3>
-      <button class="modal-close" onclick="closeTxDetailModal()">✕</button>
+      <button class="modal-close" onclick="closeTxDetailModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div id="txDetailBody" style="overflow-x:auto;max-height:70vh;"></div>
   </div>
@@ -3293,7 +3326,7 @@ body{font-variant-numeric:tabular-nums}
 <!-- ══════ 매수/매도 등록 모달 ══════ -->
 <div class="modal-backdrop" id="txModal">
   <div class="modal-box">
-    <div class="modal-head"><h3 id="txModalTitle">매수/매도 등록</h3><button class="modal-close" onclick="closeTxModal()">✕</button></div>
+    <div class="modal-head"><h3 id="txModalTitle">매수/매도 등록</h3><button class="modal-close" onclick="closeTxModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="modal-body">
       <div class="form-row2">
         <div class="form-group"><label>거래일자</label><input type="date" id="tx-date" onclick="tryPicker(this)"></div>
@@ -3332,7 +3365,7 @@ body{font-variant-numeric:tabular-nums}
 <!-- ══════ Cashflow 등록 모달 ══════ -->
 <div class="modal-backdrop" id="cfModal">
   <div class="modal-box">
-    <div class="modal-head"><h3 id="cfModalTitle">신규 거래등록</h3><button class="modal-close" onclick="closeCfModal()">✕</button></div>
+    <div class="modal-head"><h3 id="cfModalTitle">신규 거래등록</h3><button class="modal-close" onclick="closeCfModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="modal-body">
       <div class="form-group">
         <label>입력 유형</label>
@@ -3356,7 +3389,7 @@ body{font-variant-numeric:tabular-nums}
 <!-- ══════ ★ [v66.0] ⚡ 빠른 입력 모달 (거래내역·Cashflow) ══════ -->
 <div class="modal-backdrop" id="aiModal">
   <div class="modal-box">
-    <div class="modal-head"><h3>AI 입력</h3><button class="modal-close" onclick="closeAiModal()">✕</button></div>
+    <div class="modal-head"><h3>AI 입력</h3><button class="modal-close" onclick="closeAiModal()"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="modal-body">
       <div id="aiInputPane">
         <div class="ai-drop" id="aiDrop" onclick="el('aiFile').click()">
@@ -3602,11 +3635,11 @@ async function fetchWithRetry(url){
 
 // ★ 네트워크 상태 감지 → 복구 시 자동 새로고침
 window.addEventListener('online', () => {
-  showToast('📶 네트워크 복구 — 자동 새로고침 중...', 'success');
+  showToast('네트워크 복구 — 자동 새로고침 중...', 'success');
   setTimeout(loadData, 1500);
 });
 window.addEventListener('offline', () => {
-  showToast('📴 네트워크 끊김 — 캐시 데이터를 표시합니다', 'error');
+  showToast('네트워크 끊김 — 캐시 데이터를 표시합니다', 'error');
 });
 
 // ── 포맷 ─────────────────────────────────────────────────────
@@ -3893,12 +3926,12 @@ function setTheme(theme){
     document.documentElement.setAttribute('data-theme','light');
     safeSet('portfolio_theme_v2','light');
     if(btn) btn.innerHTML=sunSvg;
-    const mtab=el('mtab-theme');if(mtab)mtab.innerHTML='<span class="mtab-icon">☀️</span>테마';
+    const mtab=el('mtab-theme');if(mtab)mtab.innerHTML=`<span class="mtab-icon">${uiIcon('sun')}</span>테마`;
   }else{
     document.documentElement.removeAttribute('data-theme');
     safeSet('portfolio_theme_v2','dark');
     if(btn) btn.innerHTML=moonSvg;
-    const mtab=el('mtab-theme');if(mtab)mtab.innerHTML='<span class="mtab-icon">🌙</span>테마';
+    const mtab=el('mtab-theme');if(mtab)mtab.innerHTML=`<span class="mtab-icon">${uiIcon('moon')}</span>테마`;
   }
 }
 function toggleTheme(){
@@ -4340,7 +4373,7 @@ function renderRebalance(holdings, sectorTheme, totalValue) {
     // ★ [v56] 행에 마우스를 올리면(모바일은 탭) 해당 테마의 보유종목 팝업 — data 속성만 심고 바인딩은 델리게이트로
     const apName = String(theme.name || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
     return `<tr data-alloc-name="${apName}" style="cursor:pointer;border-bottom:1px solid rgba(46,50,80,.4);${theme.isCash?'background:rgba(99,102,241,.06);':''}">
-      <td style="padding:8px;text-align:left;">${theme.isCash?'💵 ':''}${theme.name}</td>
+      <td style="padding:8px;text-align:left;">${theme.isCash?'':''}${theme.name}</td>
       <td style="padding:8px;text-align:right;">${(n(targetAlloc[theme.name]) || 0).toFixed(1)}%</td>
       <td style="padding:8px;text-align:right;">${(currentRatio * 100).toFixed(1)}%</td>
       <td style="padding:8px;text-align:center;">${deviationBadge}</td>
@@ -4353,9 +4386,9 @@ function renderRebalance(holdings, sectorTheme, totalValue) {
   const sumColor = Math.abs(tgtSum - 100) < 0.1 ? 'var(--muted)' : '#f59e0b';
   const sumRow = `<tr style="border-top:1px solid var(--border);font-weight:600;">
       <td style="padding:8px;text-align:left;color:var(--muted);">계</td>
-      <td style="padding:8px;text-align:right;color:${sumColor}">${tgtSum.toFixed(1)}%${Math.abs(tgtSum-100)<0.1?'':' ⚠️'}</td>
+      <td style="padding:8px;text-align:right;color:${sumColor}">${tgtSum.toFixed(1)}%${Math.abs(tgtSum-100)<0.1?'':''}</td>
       <td style="padding:8px;text-align:right;color:var(--muted);">${curSum.toFixed(1)}%</td>
-      <td colspan="2" style="padding:8px;text-align:right;font-weight:400;font-size:11px;color:var(--muted);">${Math.abs(tgtSum-100)<0.1?'':'목표비중 합계가 100%가 아닙니다 — ⚙️ 목표비중 설정에서 조정하세요'}</td>
+      <td colspan="2" style="padding:8px;text-align:right;font-weight:400;font-size:11px;color:var(--muted);">${Math.abs(tgtSum-100)<0.1?'':'목표비중 합계가 100%가 아닙니다 — 목표비중 설정에서 조정하세요'}</td>
     </tr>`;
   el('rebalanceBody').innerHTML = rows + sumRow;
   bindRebalanceAllocPop();   // ★ [v56] 행 hover/tap → 소속 종목 팝업
@@ -4463,9 +4496,9 @@ function showMetricTooltip(evt, key) {
     <div class="tt-title">${info.title}</div>
     <div style="margin:6px 0 8px;line-height:1.5;font-size:12px;">${info.desc}</div>
     <div style="height:1px;background:var(--border);margin:6px 0;"></div>
-    <div style="margin:6px 0 3px;font-weight:600;color:var(--muted);font-size:11px;">📐 계산식</div>
+    <div style="margin:6px 0 3px;font-weight:600;color:var(--muted);font-size:11px;">계산식</div>
     <div style="font-family:'SF Mono',Consolas,monospace;font-size:11px;margin:0 0 8px;line-height:1.5;color:var(--accent);">${info.formula}</div>
-    <div style="margin:6px 0 3px;font-weight:600;color:var(--muted);font-size:11px;">💡 해석</div>
+    <div style="margin:6px 0 3px;font-weight:600;color:var(--muted);font-size:11px;">해석</div>
     <div style="font-size:11px;line-height:1.5;">${info.interpret}</div>
   `;
   tt.classList.add('show');
@@ -4634,7 +4667,7 @@ function renderMarketCompare(mrh, period) {
       (benchMetrics[k].covFrom !== selFrom || benchMetrics[k].covTo !== selTo));
     if (short.length) {
       const detail = short.map(k => `${BENCH_LABEL[k]} ${benchMetrics[k].covFrom}~${benchMetrics[k].covTo}`).join(', ');
-      benchCovNote = `<br><span style="color:#f59e0b;">⚠️ 선택 구간(${selFrom}~${selTo}) 중 지수 데이터가 없는 월이 있어 실제 계산 구간이 다릅니다 — ${detail}. `
+      benchCovNote = `<br><span style="color:#f59e0b;">선택 구간(${selFrom}~${selTo}) 중 지수 데이터가 없는 월이 있어 실제 계산 구간이 다릅니다 — ${detail}. `
         + `Monthly review 시트 O~Q열 수식을 확인하세요(Apps Script <b>fillBenchmarkFormulas()</b> 1회 실행).</span>`;
     }
   } catch(_e) {}
@@ -4734,7 +4767,7 @@ function renderMarketCompare(mrh, period) {
   `;
 
   area.innerHTML = tableHtml;
-  } catch(e) { area.innerHTML = `<div style="text-align:center;padding:20px;color:var(--red);font-size:13px;">⚠️ 렌더링 오류: ${e.message}</div>`; }
+  } catch(e) { area.innerHTML = `<div style="text-align:center;padding:20px;color:var(--red);font-size:13px;">렌더링 오류: ${e.message}</div>`; }
 }
 
 /* [v62.7] 중복 구현 폐기. 기존 renderMarketCompareByMonths는 벤치마크를
@@ -4758,7 +4791,7 @@ function editTargetAlloc() {
     const pct = n(current[name]) || 0;
     formHtml += `<div style="padding:14px 0;border-bottom:1px solid rgba(46,50,80,.2);${s.isCash?'background:rgba(99,102,241,.06);border-radius:8px;padding-left:10px;padding-right:10px;':''}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <label style="font-size:15px;font-weight:600;flex:1;">${s.isCash?'💵 ':''}${name}</label>
+        <label style="font-size:15px;font-weight:600;flex:1;">${s.isCash?'':''}${name}</label>
         <input type="number" id="alloc-${safeName}" class="alloc-input" placeholder="0" step="0.1" min="0" max="100" value="${pct}" style="width:70px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);text-align:right;font-size:15px;">
         <span style="margin-left:4px;font-size:15px;color:var(--muted);width:20px;">%</span>
       </div>
@@ -4769,7 +4802,7 @@ function editTargetAlloc() {
   });
   const modalHtml = `<div class="modal-backdrop" id="targetAllocModal">
   <div class="modal-box" style="overflow:hidden;display:flex;flex-direction:column;">
-    <div class="modal-head"><h3>⚙️ 목표비중 설정</h3><button class="modal-close" onclick="el('targetAllocModal').classList.remove('open')">✕</button></div>
+    <div class="modal-head"><h3><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>목표비중 설정</h3><button class="modal-close" onclick="el('targetAllocModal').classList.remove('open')"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="modal-body" style="max-height:calc(92vh - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;">
       ${formHtml}
       <div style="margin-top:20px;padding:12px;background:var(--surface2);border-radius:8px;">
@@ -4829,7 +4862,7 @@ function submitTargetAlloc() {
     total += pct;
   });
   if (Math.abs(total - 100) > 0.1) {
-    showToast(`❌ 목표 비중의 합이 100%여야 합니다. (현재: ${total.toFixed(1)}%)`, 'error');
+    showToast(`목표 비중의 합이 100%여야 합니다. (현재: ${total.toFixed(1)}%)`, 'error');
     return;
   }
   safeSet('portfolio_target_alloc', JSON.stringify(data));
@@ -4839,7 +4872,7 @@ function submitTargetAlloc() {
   renderRebalance(ALL_HOLDINGS, ALL_SECTOR_THEME, totalValue);
   try{ renderThemeTrend(); }catch(e){}   // ★ [v62.14] 목표비중 변경 → 표·배지 갱신
   el('targetAllocModal').classList.remove('open');
-  showToast('✅ 목표 비중이 업데이트되었습니다.', 'success');
+  showToast('목표 비중이 업데이트되었습니다.', 'success');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -5049,7 +5082,7 @@ function renderGoalTracker(totalKrw,monthlyHistory){
   const remaining=Math.max(0,goalKrw-totalKrw);
   el('goalRemaining').textContent=fmtKrw(remaining);
   // 이미 달성한 경우
-  if(remaining<=0){el('goalEtaText').textContent='🎉 목표 달성!';return;}
+  if(remaining<=0){el('goalEtaText').textContent='목표 달성!';return;}
   // monthlyHistory는 {month, total} 또는 {month, valuation} 구조
   // total(Daily Return) 또는 valuation(Monthly Review) 모두 대응
   if(monthlyHistory&&monthlyHistory.length>=3){
@@ -5277,7 +5310,7 @@ function renderGoalSimChart(totalKrw, monthlyHistory){
           afterBody:items => {
             if(!items || !items.length) return '';
             const list = idxToMs[items[0].dataIndex];
-            return (list && list.length) ? list.map(m=>`🏅 ${m.label} 최초 돌파`) : '';
+            return (list && list.length) ? list.map(m=>`${m.label} 최초 돌파`) : '';
           }
         } }
       },
@@ -5360,7 +5393,7 @@ function showSimulationPopup() {
     // Highlight milestone rows (blue)
     if (m.milestone) {
       rowStyle = `background:rgba(100,150,255,.15);`;
-      milestoneTxt = ` 🏅 최초 ${m.milestone}억 돌파!`;
+      milestoneTxt = ` 최초 ${m.milestone}억 돌파!`;
     }
     // Highlight yearly invest increase rows
     if (m.investIncreased) {
@@ -5409,7 +5442,7 @@ function showSimulationPopup() {
 
   const successStr = simResult.totalMonths < 600 && simResult.totalMonths > 0 ? `
     <div style="text-align:center;padding:16px;background:rgba(100,200,100,.1);border-radius:8px;margin-bottom:16px;">
-      <strong style="color:var(--green);font-size:17px;font-weight:700;">✅ ${simResult.achieveDate.getFullYear()}년 ${String(simResult.achieveDate.getMonth()+1).padStart(2,'0')}월 달성 예상</strong><br>
+      <strong style="color:var(--green);font-size:17px;font-weight:700;">${simResult.achieveDate.getFullYear()}년 ${String(simResult.achieveDate.getMonth()+1).padStart(2,'0')}월 달성 예상</strong><br>
       <span style="color:var(--muted);font-size:13px;">${simResult.totalMonths}개월 소요</span>
     </div>
   ` : '';
@@ -5418,7 +5451,7 @@ function showSimulationPopup() {
     <div class="modal-box" style="width:100%;max-width:100%;height:95vh;max-height:95vh;margin:0;border-radius:16px 16px 0 0;display:flex;flex-direction:column;">
       <div class="modal-head">
         <h3>목표 달성 시뮬레이션</h3>
-        <button class="modal-close" onclick="el('simulationModal').classList.remove('open')">✕</button>
+        <button class="modal-close" onclick="el('simulationModal').classList.remove('open')"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <div style="flex:1;overflow-y:scroll;-webkit-overflow-scrolling:touch;max-height:calc(95vh - 60px);padding:16px;">
         <div style="margin-bottom:12px;">
@@ -5446,7 +5479,7 @@ function editGoal(){
   {
     const modalHtml=`<div class="modal-backdrop" id="goalEditModal">
   <div class="modal-box" style="overflow:hidden;display:flex;flex-direction:column;">
-    <div class="modal-head"><h3>🎯 목표자산 설정</h3><button class="modal-close" onclick="el('goalEditModal').classList.remove('open')">✕</button></div>
+    <div class="modal-head"><h3><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3"/></svg>목표자산 설정</h3><button class="modal-close" onclick="el('goalEditModal').classList.remove('open')"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="modal-body" style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;max-height:calc(92vh - 120px);">
       <div class="form-group">
         <label>목표자산 (억원 단위)</label>
@@ -5566,9 +5599,9 @@ function submitGoalEdit(){
     const mrh=ALL_MONTHLY_HISTORY||[];
     renderGoalTracker(totalKrw,mrh);
     el('goalEditModal').classList.remove('open');
-    showToast('✅ 목표 자산이 업데이트되었습니다.','success');
+    showToast('목표 자산이 업데이트되었습니다.','success');
   }else{
-    showToast('⚠️ 0보다 큰 값을 입력하세요.','error');
+    showToast('0보다 큰 값을 입력하세요.','error');
   }
 }
 
@@ -5721,7 +5754,7 @@ function renderCumRetChart(mrh){
         if(worst >= 0 && worst < lastIdx){
           const fromYm = sorted[worst+1] && sorted[worst+1].month ? sorted[worst+1].month : '';
           const toYm   = sorted[lastIdx] && sorted[lastIdx].month ? sorted[lastIdx].month : '';
-          noteEl.innerHTML = `⚠️ 벤치마크 지수 데이터가 <b>${fromYm}${toYm&&toYm!==fromYm?' ~ '+toYm:''}</b> 구간에 없어 점선이 ${sorted[worst].month}에서 끊깁니다.<br>`
+          noteEl.innerHTML = `벤치마크 지수 데이터가 <b>${fromYm}${toYm&&toYm!==fromYm?' ~ '+toYm:''}</b> 구간에 없어 점선이 ${sorted[worst].month}에서 끊깁니다.<br>`
             + `Monthly review 시트 <b>O~Q열</b>(S&amp;P500/NASDAQ100/KOSPI 월말 종가)의 GOOGLEFINANCE 수식이 해당 행까지 채워졌는지 확인하세요. `
             + `Apps Script에서 <b>fillBenchmarkFormulas()</b> 를 1회 실행하면 자동으로 채워집니다.`;
           noteEl.style.display = '';
@@ -6028,7 +6061,7 @@ function loadTransactions() {
       txPage = 0;
       renderTxTable();
     })
-    .catch(e => showToast(`❌ 거래내역 로드 실패: ${e.message}`, 'error'))
+    .catch(e => showToast(`거래내역 로드 실패: ${e.message}`, 'error'))
     .finally(() => { _txFetching = false; });
 }
 
@@ -6047,7 +6080,7 @@ function loadCashflow() {
       el('cfCount').textContent = `${ALL_CASHFLOW.length}건`;
       renderCfView();
     })
-    .catch(e => showToast(`❌ Cashflow 로드 실패: ${e.message}`, 'error'))
+    .catch(e => showToast(`Cashflow 로드 실패: ${e.message}`, 'error'))
     .finally(() => { _cfFetching = false; });
 }
 
@@ -6224,7 +6257,7 @@ function renderDashboard(data) {
     const zTxt = (_z !== 1) ? `  |  z×${_z.toFixed(2)}` : '';
     el('footer').textContent=`마지막 업데이트: ${ds}  |  스프레드시트 직접 연동${verTxt}${zTxt}`;
     if (older) {
-      el('footer').innerHTML += ` <span style="color:#f59e0b;">⚠️ AppScript 재배포 필요 (최소 ${minGs})</span>`;
+      el('footer').innerHTML += ` <span style="color:#f59e0b;">AppScript 재배포 필요 (최소 ${minGs})</span>`;
     }
   }
   el('mkt-sp500').textContent=n(s.sp500).toLocaleString();
@@ -6628,7 +6661,7 @@ function renderAssetChart(monthlyAll){
         const i = +idx;
         const pt = meta.data[i];
         if(!pt) return;
-        const label = '🎯 ' + idxToTopLabel[i];
+        const label = idxToTopLabel[i];
         const tw = ctx.measureText(label).width;
         const padX = 7, padY = 3, r = 9;
         const bw = tw + padX * 2;
@@ -6724,7 +6757,7 @@ function renderAssetChart(monthlyAll){
               if(!list || !list.length) return '';
               const lines = [];
               list.forEach((m, idx) => {
-                lines.push(`🎯 ${m.label} 최초 달성`);
+                lines.push(`${m.label} 최초 달성`);
                 lines.push(`  └ 시작부터 ${m.monthsFromStart}개월`);
                 const prev = m.prevLabel ? `${m.prevLabel}부터` : '직전 마일스톤부터';
                 // 첫 마일스톤(prevLabel=null)은 "시작부터"와 중복되므로 생략
@@ -7266,8 +7299,8 @@ function showWlTriggerTooltip(evt, ticker, price, t5, t10, t20, t25, t30){
     if (t.val <= 0) return '';
     const hit  = p <= t.val;
     const near = !hit && Math.abs(p - t.val)/t.val < 0.05;
-    const icon = hit ? '<span style="color:#2fc79a;font-weight:800;margin-right:6px;">✓</span>'
-                     : (near ? '<span style="color:#f59e0b;margin-right:6px;">⚡</span>'
+    const icon = hit ? '<span style="color:#2fc79a;font-weight:800;margin-right:6px;">'+'<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'+'</span>'
+                     : (near ? '<span style="color:#f59e0b;margin-right:6px;">'+'<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5h6L10 22l8.5-11.5h-6L13 2Z"/></svg>'+'</span>'
                              : '<span style="color:var(--muted);margin-right:6px;">·</span>');
     const valColor = hit ? '#2fc79a' : (near ? '#f59e0b' : 'var(--text)');
     const dist = hit ? '<span style="color:#2fc79a;font-size:11px;margin-left:6px;">도달</span>'
@@ -7395,11 +7428,11 @@ function saveWlThresholds(){
   const buy = parseInt(el('wl-th-buy').value, 10);
   const watch = parseInt(el('wl-th-watch').value, 10);
   if (!(watch > 0 && buy > watch && sb > buy && sb < 100)) {
-    showToast('⚠️ 0 < Watch < Buy < Strong Buy < 100 조건을 만족해야 합니다.', 'error');
+    showToast('0 < Watch < Buy < Strong Buy < 100 조건을 만족해야 합니다.', 'error');
     return;
   }
   setWlThresholds({ sb, buy, watch });
-  showToast(`✅ 임계값 저장: ${sb}/${buy}/${watch}`, 'success');
+  showToast(`임계값 저장: ${sb}/${buy}/${watch}`, 'success');
   closeWlThresholdsModal();
   // 즉시 재렌더
   if (typeof renderWatchlistTable === 'function' && Array.isArray(ALL_WATCHLIST)) {
@@ -7555,7 +7588,7 @@ function openFhModal(ticker){
   }
   ov.innerHTML = `<div class="fh-box" role="dialog" aria-label="${ticker} 고점대비 목표가">
     <div class="fh-grab"></div>
-    <div class="fh-hd">${wlLogoHTML(w)}<div><div class="fh-nm">${ticker}</div><div class="fh-sub">고점대비 목표가</div></div><button type="button" class="fh-x" onclick="closeFhModal()" aria-label="닫기">✕</button></div>
+    <div class="fh-hd">${wlLogoHTML(w)}<div><div class="fh-nm">${ticker}</div><div class="fh-sub">고점대비 목표가</div></div><button type="button" class="fh-x" onclick="closeFhModal()" aria-label="닫기"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="fh-kv"><div><span>52주 고점</span><b>${wlMoney(ticker, h)}</b></div><div><span>현재가</span><b>${wlMoney(ticker, p)}</b></div><div><span>고점대비</span><b class="fh-c ${sv}">▼${d.toFixed(1)}%</b></div></div>
     <div class="fh-lad">${html}</div>
     <div class="fh-foot">초록 = 이미 지나간 단계 · 파랑 테두리 = 다음 목표 · 파란 점 = 현재가</div>
@@ -7639,7 +7672,7 @@ function renderTable(){
   //   수정: sortDir*(av-bv) → -1*(av-bv)=bv-av → 큰 값 먼저(내림차순) ✓
   data=data.map(h=>Object.assign({},h,{fromHigh:holdFromHigh(h.ticker)}));   // ★ [v65.20] 최고가 대비 (Watchlist 값)
   data=[...data].sort((a,b)=>{const av=a[sortCol],bv=b[sortCol];if(av==null||bv==null){return av==null&&bv==null?0:(av==null?1:-1);}if(typeof av==='string')return sortDir*av.localeCompare(bv);return sortDir*(av-bv);});
-  el('holdingsBody').innerHTML=data.map(h=>{const sc=SECTOR_TAG_COLORS[h.sector2]||'#8b92a9';return `<tr class="clickable-ticker" onclick="showTickerDetail('${h.ticker}')" title="${h.ticker} 거래내역 보기"><td><div class="tk-cell">${tkLogoHTML(h.ticker, sc)}<div><b>${h.ticker}</b> <span style="font-size:10px;color:var(--accent);opacity:.7">🔍</span><div class="tk-co">${(h.company||'').length>20?(h.company||'').slice(0,20)+'…':(h.company||'')}</div></div></div></td><td><span class="sector-tag" style="background:${sc}22;color:${sc}">${h.sector2}</span></td><td class="${cls(h.change)}" style="white-space:nowrap;">${fmtDayChange(h.price, h.change)}</td><td>${holdFromHighCell(h)}</td><td>${fmtCellMoney(h.price)}</td><td>${fmtCellMoney(h.avgPrice)}</td><td>${DISP_CUR==='krw'?fmtCellMoney(h.valueUsd,0):fmtUsd(h.valueUsd).replace('+','')}</td><td>${DISP_CUR==='krw'?fmtCellMoney(h.costUsd,0):fmtUsd(h.costUsd).replace('+','')}</td><td class="${cls(h.pnlUsd)}">${DISP_CUR==='krw'?fmtCellMoneySigned(h.pnlUsd):fmtUsd(h.pnlUsd)}</td><td class="${cls(h.returnRate)}" style="font-weight:600">${fmtPct(h.returnRate)}</td><td>${n(h.qty).toLocaleString()}</td><td style="color:var(--muted)">${Math.round(n(h.holdDays))}일</td><td><button onclick="event.stopPropagation();openPriceChart('${h.ticker}')" style="padding:4px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:12px;cursor:pointer;white-space:nowrap;" title="${h.ticker} 주가 차트">📈</button></td></tr>`;}).join('');
+  el('holdingsBody').innerHTML=data.map(h=>{const sc=SECTOR_TAG_COLORS[h.sector2]||'#8b92a9';return `<tr class="clickable-ticker" onclick="showTickerDetail('${h.ticker}')" title="${h.ticker} 거래내역 보기"><td><div class="tk-cell">${tkLogoHTML(h.ticker, sc)}<div><b>${h.ticker}</b> <span style="font-size:10px;color:var(--accent);opacity:.7">${uiIcon('search')}</span><div class="tk-co">${(h.company||'').length>20?(h.company||'').slice(0,20)+'…':(h.company||'')}</div></div></div></td><td><span class="sector-tag" style="background:${sc}22;color:${sc}">${h.sector2}</span></td><td class="${cls(h.change)}" style="white-space:nowrap;">${fmtDayChange(h.price, h.change)}</td><td>${holdFromHighCell(h)}</td><td>${fmtCellMoney(h.price)}</td><td>${fmtCellMoney(h.avgPrice)}</td><td>${DISP_CUR==='krw'?fmtCellMoney(h.valueUsd,0):fmtUsd(h.valueUsd).replace('+','')}</td><td>${DISP_CUR==='krw'?fmtCellMoney(h.costUsd,0):fmtUsd(h.costUsd).replace('+','')}</td><td class="${cls(h.pnlUsd)}">${DISP_CUR==='krw'?fmtCellMoneySigned(h.pnlUsd):fmtUsd(h.pnlUsd)}</td><td class="${cls(h.returnRate)}" style="font-weight:600">${fmtPct(h.returnRate)}</td><td>${n(h.qty).toLocaleString()}</td><td style="color:var(--muted)">${Math.round(n(h.holdDays))}일</td><td><button onclick="event.stopPropagation();openPriceChart('${h.ticker}')" style="padding:4px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:12px;cursor:pointer;white-space:nowrap;" title="${h.ticker} 주가 차트">${uiIcon('chart')}</button></td></tr>`;}).join('');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -7876,20 +7909,29 @@ function hideHmTooltip(){
   }
   _hmActiveTicker = null;
 }
+// ★ [v68.1] d3를 두 꾸러미(d3-hierarchy·d3-selection)로 나눠 싣기 때문에, 전역 d3가 있는지가 아니라
+//   히트맵이 실제로 쓰는 함수가 다 올라왔는지로 판정한다. 한쪽만 로드돼도 그리다 실패하는 것을 막는다.
+function _d3Ready(){
+  return typeof window.d3 !== 'undefined'
+      && typeof d3.hierarchy === 'function'
+      && typeof d3.treemap === 'function'
+      && typeof d3.treemapSquarify === 'function'
+      && typeof d3.select === 'function';
+}
 function renderHoldingsHeatmap(containerId, optsOverride){
   const cont = el(containerId);
   if(!cont) return;
   const opts = {...getHmOpts(), ...(optsOverride||{})};
   const data = (ALL_HOLDINGS||[]).filter(h => n(h.valueUsd) > 0);
   if(!data.length){ cont.innerHTML = '<div class="heatmap-empty">표시할 보유종목이 없습니다.</div>'; return; }
-  if(typeof window.d3 === 'undefined'){
+  if(!_d3Ready()){
     // D3가 아직 로드 안됨(defer) → 짧게 폴링 후 재시도
     cont.innerHTML = '<div class="heatmap-empty">로딩 중…</div>';
     let tries = 0;
     const iv = setInterval(()=>{
-      if(typeof window.d3 !== 'undefined' || tries++ > 40){
+      if(_d3Ready() || tries++ > 40){
         clearInterval(iv);
-        if(typeof window.d3 !== 'undefined') renderHoldingsHeatmap(containerId, optsOverride);
+        if(_d3Ready()) renderHoldingsHeatmap(containerId, optsOverride);
         else cont.innerHTML = '<div class="heatmap-empty">D3 로드 실패</div>';
       }
     }, 150);
@@ -7974,8 +8016,11 @@ function renderHoldingsHeatmap(containerId, optsOverride){
       const tk = d.data.data.ticker;
       if (_hmActiveTicker === tk){
         // 같은 셀 재탭 → 종목 상세 진입 (먼저 툴팁 닫고)
+        // ★ [v68.2] 모바일은 거래내역 표 대신 주가 차트를 연다(사용자 요청).
+        //   차트 창 안에 거래내역 목록이 함께 들어 있어 보던 정보는 그대로다. PC는 기존대로 거래내역.
         hideHmTooltip();
-        if (typeof showTickerDetail==='function') showTickerDetail(tk);
+        if (typeof openPriceChart==='function') openPriceChart(tk);
+        else if (typeof showTickerDetail==='function') showTickerDetail(tk);
       } else {
         // 다른 셀 탭 또는 첫 탭 → 그 셀의 툴팁을 '그 셀 옆'에 표시 (this = <g class="heatmap-cell">)
         showHmTooltip(evt, d.data.data, this);
@@ -8128,7 +8173,7 @@ function downloadXlsx(aoa, sheetName, filename, btn) {
     restore(); showToast('서버 호출을 사용할 수 없습니다. 새로고침 후 다시 시도하세요.', 'error'); return;
   }
 
-  showToast('🔄 엑셀 파일을 만드는 중…');
+  showToast('엑셀 파일을 만드는 중…');
   SSO.run
     .withSuccessHandler(function(res){
       restore();
@@ -8286,7 +8331,7 @@ function bindTxTableEvents(){
       const t=(window._txPageData||[])[idx]||{};
       const desc=`${t.date||''} ${t.ticker||''} ${t.type||''}`.trim();
       // ★ [v55.12] 네이티브 confirm 대신 자체 모달 (iframe에서 차단되던 문제)
-      uiConfirm(`이 거래를 삭제하시겠습니까?\n\n${desc}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'🗑️ 거래 삭제'})
+      uiConfirm(`이 거래를 삭제하시겠습니까?\n\n${desc}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'거래 삭제'})
         .then(okDel => { if(okDel) deleteTxRow(row,desc,true); });
       return;
     }
@@ -8357,7 +8402,7 @@ function bindCfTableEvents(){
       const r=(window._cfRowsMap||{})[row]||{};
       const desc=`${r.date||''} ${cfTypeOf(r)||''}`.trim();
       // ★ [v55.12] 네이티브 confirm 대신 자체 모달
-      uiConfirm(`이 내역을 삭제하시겠습니까?\n\n${desc}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'🗑️ Cashflow 삭제'})
+      uiConfirm(`이 내역을 삭제하시겠습니까?\n\n${desc}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'Cashflow 삭제'})
         .then(okDel => { if(okDel) deleteCfRow(row,desc,true); });
       return;
     }
@@ -8526,17 +8571,17 @@ function renderAllCfTable(all){
 function invalidateSessionCache(){ try{ safeSet('portfolio_cache_session',''); }catch(_e){} }
 function deleteTxRow(rowNum, desc, skipConfirm) {
   if(!skipConfirm && !confirm(`이 거래를 삭제하시겠습니까?\n${desc}`)) return;
-  showToast('🔄 삭제 중…');
+  showToast('삭제 중…');
   fetchWithRetry(`${WEBAPP_URL}?action=deleteTransaction&rowNum=${rowNum}`)
-    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('✅ 삭제 완료','success'); invalidateSessionCache(); txLoaded=false; loadTransactions(); })
-    .catch(e => showToast(`❌ 삭제 실패: ${e.message}`,'error'));
+    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('삭제 완료','success'); invalidateSessionCache(); txLoaded=false; loadTransactions(); })
+    .catch(e => showToast(`삭제 실패: ${e.message}`,'error'));
 }
 function deleteCfRow(rowNum, desc, skipConfirm) {
   if(!skipConfirm && !confirm(`이 내역을 삭제하시겠습니까?\n${desc}`)) return;
-  showToast('🔄 삭제 중…');
+  showToast('삭제 중…');
   fetchWithRetry(`${WEBAPP_URL}?action=deleteCashflow&rowNum=${rowNum}`)
-    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('✅ 삭제 완료','success'); invalidateSessionCache(); cfLoaded=false; loadCashflow(); })
-    .catch(e => showToast(`❌ 삭제 실패: ${e.message}`,'error'));
+    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('삭제 완료','success'); invalidateSessionCache(); cfLoaded=false; loadCashflow(); })
+    .catch(e => showToast(`삭제 실패: ${e.message}`,'error'));
 }
 // ★ [v55.12] 자체 확인 모달 — 네이티브 confirm()이 막히는 iframe(embed) 환경에서도 동작
 //   통합 자산관리 대시보드가 이 페이지를 iframe으로 싣기 때문에, sandbox에 allow-modals가
@@ -8579,8 +8624,8 @@ function openWlModal(w){
   if(w && w.rowNum){
     // 수정 모드
     wlEditRow=w.rowNum;
-    el('wlModalTitle').textContent=`✏️ Watchlist 수정 (행 ${w.rowNum})`;
-    el('wlSubmitBtn').textContent='💾 저장';
+    el('wlModalTitle').textContent=`Watchlist 수정 (행 ${w.rowNum})`;
+    el('wlSubmitBtn').textContent='저장';
     el('wlDeleteBtn').style.display='';
     // 기존값 채우기
     if(secs.indexOf(w.sector)>=0) el('wl-sector-sel').value=w.sector;
@@ -8605,11 +8650,11 @@ function submitWlAction(){
 // [v55.1] 수정 저장
 function submitWlUpdate(){
   const rowNum=wlEditRow;
-  if(!rowNum){showToast('⚠️ 수정할 행을 찾을 수 없습니다.','error');return;}
+  if(!rowNum){showToast('수정할 행을 찾을 수 없습니다.','error');return;}
   const selVal=el('wl-sector-sel').value;
   let sector=selVal==='__custom__'?el('wl-sector-custom').value.trim():selVal;
   const ticker=el('wl-ticker').value.trim().toUpperCase();
-  if(!sector||!ticker){showToast('⚠️ 섹터와 티커를 모두 입력해 주세요.','error');return;}
+  if(!sector||!ticker){showToast('섹터와 티커를 모두 입력해 주세요.','error');return;}
   const btn=el('wlSubmitBtn'); btn.disabled=true; btn.textContent='저장 중…';
   const p=new URLSearchParams({action:'updateWatchlist',rowNum,sector,ticker});
   fetchWithRetry(`${WEBAPP_URL}?${p}`)
@@ -8617,16 +8662,16 @@ function submitWlUpdate(){
       if(d&&d.error) throw new Error(d.error);
       // [v55.2] 섹터가 변경되어 행이 자동 재배치된 경우 안내 강화
       const msg = (d && d.relocated)
-        ? `✅ 섹터 이동 완료 — ${d.fromSector||''} → ${sector} (${ticker}, 새 행 ${d.newRow||'?'})`
-        : `✅ 수정 완료 — ${sector} / ${ticker} (행 ${rowNum})`;
+        ? `섹터 이동 완료 — ${d.fromSector||''} → ${sector} (${ticker}, 새 행 ${d.newRow||'?'})`
+        : `수정 완료 — ${sector} / ${ticker} (행 ${rowNum})`;
       showToast(msg,'success');
       closeWlModal();
       if(typeof loadData==='function') loadData();
-      btn.disabled=false; btn.textContent='💾 저장';
+      btn.disabled=false; btn.textContent='저장';
     })
     .catch(e=>{
-      showToast(`❌ 수정 실패: ${e.message}`,'error');
-      btn.disabled=false; btn.textContent='💾 저장';
+      showToast(`수정 실패: ${e.message}`,'error');
+      btn.disabled=false; btn.textContent='저장';
     });
 }
 // [v55.1] 수정 모달 내 삭제
@@ -8636,7 +8681,7 @@ function deleteCurrentWl(){
   const sector=el('wl-sector-sel').value||'?';
   const ticker=el('wl-ticker').value||'?';
   const desc=`${sector} ${ticker}`;
-  uiConfirm(`이 종목을 Watchlist에서 삭제하시겠습니까?\n\n${sector} · ${ticker}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'🗑️ Watchlist 삭제'})
+  uiConfirm(`이 종목을 Watchlist에서 삭제하시겠습니까?\n\n${sector} · ${ticker}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'Watchlist 삭제'})
     .then(okDel => {
       if(!okDel) return;
       closeWlModal();
@@ -8649,7 +8694,7 @@ function toggleWlEditMode(){
   const btn=el('wlEditModeBtn');
   if(btn){
     btn.classList.toggle('edit-on',wlEditMode);
-    btn.textContent=wlEditMode?'✏️ 수정 모드 ON':'✏️ 수정 모드';
+    btn.textContent=wlEditMode?'수정 모드 ON':'수정 모드';
   }
   if(typeof renderWatchlistTable==='function' && Array.isArray(ALL_WATCHLIST))
     renderWatchlistTable(ALL_WATCHLIST);
@@ -9091,11 +9136,11 @@ function updateDashMobile(){
     const byDay = hs.slice().sort((a,b)=>n(b.change)-n(a.change));
     const byRet = hs.slice().sort((a,b)=>n(b.returnRate)-n(a.returnRate));
     const rows = [];
-    if(n(byDay[0].change) !== 0) rows.push(`📈 오늘 최고 상승: <b>${byDay[0].ticker}</b> ${fmtPct(n(byDay[0].change))}`);
+    if(n(byDay[0].change) !== 0) rows.push(`오늘 최고 상승: <b>${byDay[0].ticker}</b> ${fmtPct(n(byDay[0].change))}`);
     const worst = byDay[byDay.length-1];
-    if(n(worst.change) < 0) rows.push(`📉 오늘 최대 하락: <b>${worst.ticker}</b> ${fmtPct(n(worst.change))}`);
-    rows.push(`🏆 누적 수익률 1위: <b>${byRet[0].ticker}</b> ${fmtPct(n(byRet[0].returnRate))}`);
-    if(cm.div) rows.push(`💰 이번 달 배당 입금: <b>${W(cm.div)}</b>`);
+    if(n(worst.change) < 0) rows.push(`오늘 최대 하락: <b>${worst.ticker}</b> ${fmtPct(n(worst.change))}`);
+    rows.push(`누적 수익률 1위: <b>${byRet[0].ticker}</b> ${fmtPct(n(byRet[0].returnRate))}`);
+    if(cm.div) rows.push(`이번 달 배당 입금: <b>${W(cm.div)}</b>`);
     ins.innerHTML = rows.map(r=>`<div>${r}</div>`).join('');
   }
 }
@@ -9109,29 +9154,29 @@ function submitWatchlist(){
   const selVal = el('wl-sector-sel').value;
   let sector = selVal === '__custom__' ? el('wl-sector-custom').value.trim() : selVal;
   const ticker = el('wl-ticker').value.trim().toUpperCase();
-  if(!sector || !ticker){ showToast('⚠️ 섹터와 티커를 모두 입력해 주세요.','error'); return; }
+  if(!sector || !ticker){ showToast('섹터와 티커를 모두 입력해 주세요.','error'); return; }
   const btn = el('wlSubmitBtn'); btn.disabled = true; btn.textContent = '등록 중…';
   const p = new URLSearchParams({ action:'addWatchlist', sector, ticker });
   fetchWithRetry(`${WEBAPP_URL}?${p}`)
     .then(d => {
       if(d && d.error) throw new Error(d.error);
-      showToast(`✅ 추가 완료 — ${sector} / ${ticker}`,'success');
+      showToast(`추가 완료 — ${sector} / ${ticker}`,'success');
       closeWlModal();
       // 워치리스트 데이터 재로드 (전체 대시보드 새로고침)
       if(typeof loadData === 'function') loadData();
       btn.disabled = false; btn.textContent = '등록';
     })
     .catch(e => {
-      showToast(`❌ 추가 실패: ${e.message}`,'error');
+      showToast(`추가 실패: ${e.message}`,'error');
       btn.disabled = false; btn.textContent = '등록';
     });
 }
 function deleteWlRow(rowNum, desc, skipConfirm){
   if(!skipConfirm && !confirm(`이 종목을 Watchlist에서 삭제하시겠습니까?\n${desc}`)) return;
-  showToast('🔄 삭제 중…');
+  showToast('삭제 중…');
   fetchWithRetry(`${WEBAPP_URL}?action=deleteWatchlist&rowNum=${rowNum}`)
-    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('✅ 삭제 완료','success'); invalidateSessionCache(); if(typeof loadData==='function') loadData(); })
-    .catch(e => showToast(`❌ 삭제 실패: ${e.message}`,'error'));
+    .then(d => { if(d&&d.error) throw new Error(d.error); showToast('삭제 완료','success'); invalidateSessionCache(); if(typeof loadData==='function') loadData(); })
+    .catch(e => showToast(`삭제 실패: ${e.message}`,'error'));
 }
 
 // ── 스낵바 ─────────────────────────────────────────────────────
@@ -9139,6 +9184,26 @@ function deleteWlRow(rowNum, desc, skipConfirm){
 //   호출부가 70곳이라 전부 고치는 대신, 문구 앞에 붙어 있던 이모지를 여기서 떼어낸다.
 //   (앞에서부터 글자·숫자·여는 괄호가 나올 때까지만 제거하므로 본문은 손대지 않는다)
 //   연속 호출 시 이전 타이머가 남아 먼저 사라지던 문제도 함께 고친다.
+// ★ [v68.2] 화면에 쓰는 선 아이콘 모음 — 디자인 규칙(이모지 금지 · 선 굵기 1.8 단색 SVG).
+//   uiIcon('chart') 처럼 쓰고, 글자와 나란히 둘 때는 .ui-ic 클래스가 글자 크기에 맞춰 준다.
+//   ⚠️ textContent로 넣는 자리에는 쓸 수 없다(HTML이 아니라 글자로 들어간다) → 그런 곳은 이모지만 뺐다.
+const UI_ICON_PATHS = {
+  chart:  '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>',
+  save:   '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+  edit:   '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash:  '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3"/>',
+  gear:   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>',
+  sun:    '<circle cx="12" cy="12" r="4.2"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m4.9 19.1 1.4-1.4"/><path d="m17.7 6.3 1.4-1.4"/>',
+  moon:   '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  close:  '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+};
+function uiIcon(name){
+  const d = UI_ICON_PATHS[name];
+  if(!d) return '';
+  return `<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+}
 const TOAST_ICONS = {
   success:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   error:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4.5"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>',
@@ -9171,8 +9236,8 @@ function openTxModal(tx){
   if(tx && tx.rowNum){
     // 수정 모드
     txEditRow=tx.rowNum;
-    el('txModalTitle').textContent=`✏️ 거래 수정 (행 ${tx.rowNum})`;
-    el('txSubmitBtn').textContent='💾 저장';
+    el('txModalTitle').textContent=`거래 수정 (행 ${tx.rowNum})`;
+    el('txSubmitBtn').textContent='저장';
     el('txDeleteBtn').style.display='';
     el('tx-date').value=(tx.date||'').slice(0,10);
     el('tx-ticker').value=tx.ticker||'';
@@ -9219,26 +9284,26 @@ function submitTransaction(){
   const currency=el('tx-currency')?el('tx-currency').value:'USD';
   const fee=parseFloat(el('tx-fee').value)||0;
   const fx=parseFloat(el('tx-fx').value);
-  if(!date||!ticker||!qty||!price||!fx){showToast('⚠️ 모든 필수 항목을 입력해 주세요.','error');return;}
+  if(!date||!ticker||!qty||!price||!fx){showToast('모든 필수 항목을 입력해 주세요.','error');return;}
   const btn=el('txSubmitBtn'); btn.disabled=true; btn.textContent='등록 중…';
   const p = new URLSearchParams({action:'addTransaction',date,ticker,sector,type,qty,price,fee,fx,currency});
   fetchWithRetry(`${WEBAPP_URL}?${p}`)
     .then(d => {
       if(d&&d.error) throw new Error(d.error);
-      showToast(`✅ ${type} 등록 완료! (${ticker} × ${qty}주)`,'success');
+      showToast(`${type} 등록 완료! (${ticker} × ${qty}주)`,'success');
       closeTxModal();
       txLoaded=false; loadTransactions();
       btn.disabled=false; btn.textContent='등록';
     })
     .catch(e => {
-      showToast(`❌ 등록 실패: ${e.message}`,'error');
+      showToast(`등록 실패: ${e.message}`,'error');
       btn.disabled=false; btn.textContent='등록';
     });
 }
 // [v55] 수정 저장
 function submitTransactionUpdate(){
   const rowNum=txEditRow;
-  if(!rowNum){showToast('⚠️ 수정할 행을 찾을 수 없습니다.','error');return;}
+  if(!rowNum){showToast('수정할 행을 찾을 수 없습니다.','error');return;}
   const date=el('tx-date').value, ticker=el('tx-ticker').value.trim().toUpperCase();
   const sector=el('tx-sector').value, type=el('tx-type').value;
   const qty=parseFloat(el('tx-qty').value), price=parseFloat(el('tx-price').value);
@@ -9246,20 +9311,20 @@ function submitTransactionUpdate(){
   const currency=el('tx-currency')?el('tx-currency').value:'USD';
   const fee=parseFloat(el('tx-fee').value)||0;
   const fx=parseFloat(el('tx-fx').value);
-  if(!date||!ticker||!qty||!price||!fx){showToast('⚠️ 모든 필수 항목을 입력해 주세요.','error');return;}
+  if(!date||!ticker||!qty||!price||!fx){showToast('모든 필수 항목을 입력해 주세요.','error');return;}
   const btn=el('txSubmitBtn'); btn.disabled=true; btn.textContent='저장 중…';
   const p = new URLSearchParams({action:'updateTransaction',rowNum,date,ticker,sector,type,qty,price,fee,fx,currency});
   fetchWithRetry(`${WEBAPP_URL}?${p}`)
     .then(d => {
       if(d&&d.error) throw new Error(d.error);
-      showToast(`✅ 수정 완료 — ${ticker} ${type} (행 ${rowNum})`,'success');
+      showToast(`수정 완료 — ${ticker} ${type} (행 ${rowNum})`,'success');
       closeTxModal();
       txLoaded=false; loadTransactions();
-      btn.disabled=false; btn.textContent='💾 저장';
+      btn.disabled=false; btn.textContent='저장';
     })
     .catch(e => {
-      showToast(`❌ 수정 실패: ${e.message}`,'error');
-      btn.disabled=false; btn.textContent='💾 저장';
+      showToast(`수정 실패: ${e.message}`,'error');
+      btn.disabled=false; btn.textContent='저장';
     });
 }
 // [v55] 수정 모달 내 삭제
@@ -9268,7 +9333,7 @@ function deleteCurrentTx(){
   const rowNum=txEditRow; if(!rowNum) return;
   const ticker=el('tx-ticker').value||'?', date=el('tx-date').value||'?', type=el('tx-type').value||'?';
   const desc=`${date} ${ticker} ${type}`;
-  uiConfirm(`이 거래를 삭제하시겠습니까?\n\n${date} · ${ticker} · ${type}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'🗑️ 거래 삭제'})
+  uiConfirm(`이 거래를 삭제하시겠습니까?\n\n${date} · ${ticker} · ${type}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'거래 삭제'})
     .then(okDel => {
       if(!okDel) return;
       closeTxModal();
@@ -9281,7 +9346,7 @@ function toggleTxEditMode(){
   const btn=el('txEditModeBtn');
   if(btn){
     btn.classList.toggle('edit-on',txEditMode);
-    btn.textContent=txEditMode?'✏️ 수정 모드 ON':'✏️ 수정 모드';
+    btn.textContent=txEditMode?'수정 모드 ON':'수정 모드';
   }
   renderTxTable();
 }
@@ -9294,8 +9359,8 @@ function openCfModal(row){
     // 수정 모드 — cfTypeOf로 카테고리 판별 후 해당 탭 활성화
     cfEditRow=row.rowNum;
     const type=cfTypeOf(row);
-    el('cfModalTitle').textContent=`✏️ Cashflow 수정 (행 ${row.rowNum} · ${type})`;
-    el('cfSubmitBtn').textContent='💾 저장';
+    el('cfModalTitle').textContent=`Cashflow 수정 (행 ${row.rowNum} · ${type})`;
+    el('cfSubmitBtn').textContent='저장';
     el('cfDeleteBtn').style.display='';
     setCfType(type);
     // 기존값 채우기 (필드는 setCfType에서 막 생성됨)
@@ -9341,9 +9406,9 @@ function submitCfAction(){
 // [v55] 수정 저장 — submitCashflow 로직 재사용 + action=updateCashflow
 async function submitCashflowUpdate(){
   const rowNum=cfEditRow;
-  if(!rowNum){showToast('⚠️ 수정할 행을 찾을 수 없습니다.','error');return;}
+  if(!rowNum){showToast('수정할 행을 찾을 수 없습니다.','error');return;}
   const date=el('cf-date')?.value;
-  if(!date){showToast('⚠️ 날짜를 입력해 주세요.','error');return;}
+  if(!date){showToast('날짜를 입력해 주세요.','error');return;}
   const btn=el('cfSubmitBtn'); btn.disabled=true; btn.textContent='저장 중…';
   try {
     let payload={action:'updateCashflow',rowNum,cfType:currentCfType,date};
@@ -9368,13 +9433,13 @@ async function submitCashflowUpdate(){
     const p=new URLSearchParams(payload);
     const d=await fetchWithRetry(`${WEBAPP_URL}?${p}`);
     if(d&&d.error) throw new Error(d.error);
-    showToast(`✅ ${currentCfType} 수정 완료 (행 ${rowNum})`,'success');
+    showToast(`${currentCfType} 수정 완료 (행 ${rowNum})`,'success');
     closeCfModal();
     cfLoaded=false; loadCashflow();
-    btn.disabled=false; btn.textContent='💾 저장';
+    btn.disabled=false; btn.textContent='저장';
   } catch(e){
-    showToast(`❌ 수정 실패: ${e.message}`,'error');
-    btn.disabled=false; btn.textContent='💾 저장';
+    showToast(`수정 실패: ${e.message}`,'error');
+    btn.disabled=false; btn.textContent='저장';
   }
 }
 // [v55] 수정 모달 내 삭제
@@ -9383,7 +9448,7 @@ function deleteCurrentCf(){
   const rowNum=cfEditRow; if(!rowNum) return;
   const date=el('cf-date')?.value||'?';
   const desc=`${date} ${currentCfType}`;
-  uiConfirm(`이 ${currentCfType} 내역을 삭제하시겠습니까?\n\n날짜: ${date}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'🗑️ Cashflow 삭제'})
+  uiConfirm(`이 ${currentCfType} 내역을 삭제하시겠습니까?\n\n날짜: ${date}\n\n이 작업은 되돌릴 수 없습니다.`,{title:'Cashflow 삭제'})
     .then(okDel => {
       if(!okDel) return;
       closeCfModal();
@@ -9396,7 +9461,7 @@ function toggleCfEditMode(){
   const btn=el('cfEditModeBtn');
   if(btn){
     btn.classList.toggle('edit-on',cfEditMode);
-    btn.textContent=cfEditMode?'✏️ 수정 모드 ON':'✏️ 수정 모드';
+    btn.textContent=cfEditMode?'수정 모드 ON':'수정 모드';
   }
   renderCfView();
 }
@@ -9445,7 +9510,7 @@ function formatInvestAmt(inp){
 }
 async function submitCashflow(){
   const date=el('cf-date')?.value;
-  if(!date){showToast('⚠️ 날짜를 입력해 주세요.','error');return;}
+  if(!date){showToast('날짜를 입력해 주세요.','error');return;}
   const btn=el('cfSubmitBtn'); btn.disabled=true; btn.textContent='등록 중…';
   try {
     let payload={action:'addCashflow',cfType:currentCfType,date};
@@ -9470,11 +9535,11 @@ async function submitCashflow(){
     const p = new URLSearchParams(payload);
     const d = await fetchWithRetry(`${WEBAPP_URL}?${p}`);
     if (d && d.error) throw new Error(d.error);
-    showToast(`✅ ${currentCfType} 등록 완료!`,'success');
+    showToast(`${currentCfType} 등록 완료!`,'success');
     closeCfModal();
     cfLoaded=false; loadCashflow();
     btn.disabled=false; btn.textContent='등록';
-  } catch(e){showToast(`❌ 등록 실패: ${e.message}`,'error'); btn.disabled=false; btn.textContent='등록';}
+  } catch(e){showToast(`등록 실패: ${e.message}`,'error'); btn.disabled=false; btn.textContent='등록';}
 }
 
 // ── 티커 거래내역 팝업 ────────────────────────────────────────
@@ -9496,7 +9561,7 @@ async function showTickerDetail(ticker) {
       <span style="font-size:14px;color:var(--muted)">총 거래 <b style="color:var(--text)">${data.length}건</b></span>
       <span style="font-size:14px;color:var(--muted)">보유 수량 <b style="color:var(--green)">${totalQty.toLocaleString()}주</b></span>
       <span style="font-size:14px;color:var(--muted)">총 매수금액 <b style="color:var(--text)">$${Math.round(totalCost).toLocaleString()}</b></span>
-      <button onclick="closeTxDetailModal();openPriceChart('${ticker}')" style="margin-left:auto;padding:6px 14px;background:var(--accent);border:none;border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">📈 주가 차트</button>
+      <button onclick="closeTxDetailModal();openPriceChart('${ticker}')" style="margin-left:auto;padding:6px 14px;background:var(--accent);border:none;border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">${uiIcon('chart')}주가 차트</button>
     </div>
     <div class="table-wrap"><table><thead><tr>
       <th>날짜</th><th>구분</th><th>수량</th><th>PRICE ($)</th><th>거래금액 ($)</th><th>환율 (₩/$)</th><th>보유일</th>
@@ -9613,7 +9678,7 @@ async function loadPriceChart(ticker, range) {
     if (ticker !== _pcTicker || range !== _pcRange) return;   // ★ [v65.9] 기간을 빠르게 바꾼 경우 늦게 온 응답은 버림
     renderPriceChart(priceData, txData, ticker);
   } catch (e) {
-    el('pcLoading').innerHTML = `<span style="color:var(--red)">⚠️ 차트 로드 실패: ${e.message}</span>`;
+    el('pcLoading').innerHTML = `<span style="color:var(--red)">차트 로드 실패: ${e.message}</span>`;
   }
 }
 
@@ -10368,7 +10433,7 @@ function refreshMacroCharts(tab) {
 // ★ [v61.5] force=true(데이터 갱신 버튼)면 서버의 1시간 캐시를 우회해 즉시 재수집한다.
 //   자동 로드(탭 진입)는 인자 없이 호출돼 기존대로 캐시를 쓴다. AppScript v24.22 필요.
 async function fetchMacroData(force) {
-  if (!WEBAPP_URL) { showToast('⚠️ 앱 URL이 설정되지 않았습니다','error'); return; }
+  if (!WEBAPP_URL) { showToast('앱 URL이 설정되지 않았습니다','error'); return; }
   const statusEl = el('macroStatus');
   const refreshBtn = el('macroRefreshBtn');
   statusEl.className = 'macro-status loading';
@@ -10381,14 +10446,14 @@ async function fetchMacroData(force) {
     _macroData = data;
     renderMacroAll(data);
     statusEl.className = 'macro-status ok';
-    statusEl.textContent = '✅ 정상';
+    statusEl.textContent = '정상';
     const ts = data._fetchedAt ? new Date(data._fetchedAt) : new Date();
     el('macroLastUpdate').textContent = '마지막 갱신: ' + ts.toLocaleString('ko-KR');
     showToast('거시경제 지표 갱신 완료','success');
   } catch(e) {
     statusEl.className = 'macro-status error';
-    statusEl.textContent = '❌ 오류';
-    showToast('⚠️ 거시경제 데이터 로드 실패: ' + e.message,'error');
+    statusEl.textContent = '오류';
+    showToast('거시경제 데이터 로드 실패: ' + e.message,'error');
   } finally {
     refreshBtn.disabled = false;
   }
@@ -10427,7 +10492,7 @@ function renderMacroKpiGroup(containerId, items) {
   if (!items.length) { container.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:16px">데이터 없음</div>'; return; }
 
   container.innerHTML = items.map(d => {
-    if (d.error) return `<div class="macro-kpi ${d.category}"><div class="macro-kpi-label">${d.name}</div><div class="macro-kpi-value" style="color:var(--red);font-size:14px">⚠️ ${d.error}</div></div>`;
+    if (d.error) return `<div class="macro-kpi ${d.category}"><div class="macro-kpi-label">${d.name}</div><div class="macro-kpi-value" style="color:var(--red);font-size:14px">${d.error}</div></div>`;
 
     let displayVal = '';
     let changeHtml = '';
@@ -10967,7 +11032,7 @@ function renderMacroCommentary(seriesId, values, period, dataLimited) {
   // 영향 분석 결정
   const impactText = changeAbs >= 0 ? insight.upImpact : insight.downImpact;
 
-  const limitedNote = dataLimited ? `<div style="margin-top:6px;font-size:11px;color:var(--muted);">⚠️ 선택한 기간 대비 데이터가 부족하여 보유 전체 데이터(${values.length}개)를 표시합니다. AppScript v21 배포 후 장기 데이터가 반영됩니다.</div>` : '';
+  const limitedNote = dataLimited ? `<div style="margin-top:6px;font-size:11px;color:var(--muted);">선택한 기간 대비 데이터가 부족하여 보유 전체 데이터(${values.length}개)를 표시합니다. AppScript v21 배포 후 장기 데이터가 반영됩니다.</div>` : '';
 
   /* ★ [v61.13] 실적브리핑 리포트 레이아웃 — 요약 KPI 2×2 + 본문 + 한 줄 결론 */
   const trendColor = trendClass === 'pos' ? 'var(--green)' : (trendClass === 'neg' ? 'var(--red)' : 'var(--muted)');
@@ -11508,7 +11573,7 @@ function etRenderPlanner(){
     `<b style="color:var(--green)">집행 ${etF(Math.round(actSum))}만</b><span>·</span>`+
     `<b style="color:var(--yellow)">잔여 ${etF(Math.round(remSum))}만</b></div>`+
     body+
-    `<div class="et-pl-note">${synced?'필요 주수 = 잔여액 ÷ (현재주가 × 환율), 소수 1자리. S&amp;P500·NASDAQ은 고가 ETF(VOO·QQQ) 정수로 먼저 채우고 잔액을 저가 ETF(SPYM·QQQM)로 채웁니다. 현금적립 실제 = 월 적립금 − 매수 집행액.':'⚠️ 아직 거래내역 동기화 전입니다 — 거래내역을 불러오면 집행액이 자동으로 채워집니다. 현재는 계획 전액 기준 주수입니다.'}</div>`;
+    `<div class="et-pl-note">${synced?'필요 주수 = 잔여액 ÷ (현재주가 × 환율), 소수 1자리. S&amp;P500·NASDAQ은 고가 ETF(VOO·QQQ) 정수로 먼저 채우고 잔액을 저가 ETF(SPYM·QQQM)로 채웁니다. 현금적립 실제 = 월 적립금 − 매수 집행액.':'아직 거래내역 동기화 전입니다 — 거래내역을 불러오면 집행액이 자동으로 채워집니다. 현재는 계획 전액 기준 주수입니다.'}</div>`;
 }
 
 function etRenderPhases(){
@@ -11624,7 +11689,7 @@ function etRenderYears(){
       yBadges+
       `<span class="et-yprog"><span class="et-bar sm" style="flex:1"><i style="width:${pct}%"></i></span><span>${done}/${rows.length}</span></span></summary>`+
       `<div class="et-ybody"><div class="et-scroll"><table class="et-tbl">`+
-      `<thead><tr><th>월</th><th title="수정 가능 — 배분이 자동 재계산됩니다">적립금 ✏️</th>`+
+      `<thead><tr><th>월</th><th title="수정 가능 — 배분이 자동 재계산됩니다">적립금 ${uiIcon('edit')}</th>`+
       `<th class="et-reincol" title="당월 수령 배당금(재투자). 배당주 계 = 적립금×배당비중 + 이 금액">배당 재투자</th>`+
       `<th class="grp">배당주 계</th><th class="et-subcol">SCHD</th><th class="et-subcol">JEPI</th><th class="et-subcol">JEPQ</th>`+
       `<th class="grp">S&amp;P500</th><th>NASDAQ</th><th title="NVDA 제외">Blue Chip</th><th>성장주</th><th>현금적립</th>`+
@@ -11702,7 +11767,7 @@ function etSetAcc(ym,v){
   });
   etInvalidate(); etSave(); etRender();
   if(targets.length>1&&typeof showToast==='function')
-    showToast(`✅ ${targets.length}개월 적립금을 ${etF(n)}만원으로 변경했습니다`,'success');
+    showToast(`${targets.length}개월 적립금을 ${etF(n)}만원으로 변경했습니다`,'success');
 }
 function etAccResetAll(){
   const k=Object.keys(etState.accOverride||{}).length;
@@ -11795,8 +11860,8 @@ function etImport(e){
     etState.actual=s.actual||{};
     etState.auto=s.auto||{}; etState.autoTheme=s.autoTheme||{}; etState.syncedAt=s.syncedAt||null;
     etState.accOverride=s.accOverride||{}; etInvalidate();
-    etSave(); etRender(); showToast('✅ 투자 실행 트래커를 불러왔습니다','success');
-  }catch(err){ showToast('❌ 파일을 읽을 수 없습니다: '+err.message,'error'); } };
+    etSave(); etRender(); showToast('투자 실행 트래커를 불러왔습니다','success');
+  }catch(err){ showToast('파일을 읽을 수 없습니다: '+err.message,'error'); } };
   rd.readAsText(f); e.target.value='';
 }
 
@@ -11895,7 +11960,7 @@ function renderExecTracker(){
 
 
 /* [v62.11] 배포 확인용 빌드 마커 — 콘솔에서 window.__BUILD__ 로 확인 */
-window.__BUILD__='v68.0';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
+window.__BUILD__='v68.2';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
 </script>
 
 <script>
@@ -11957,7 +12022,7 @@ function aiAddText(focus){
   ta.placeholder = box.children.length ? '추가 알림톡 텍스트를 붙여넣기' : '또는 알림톡 텍스트를 붙여넣기';
   w.appendChild(ta);
   if(box.children.length){
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = '✕'; b.setAttribute('aria-label','텍스트란 삭제');
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'; b.setAttribute('aria-label','텍스트란 삭제');
     b.onclick = () => w.remove();
     w.appendChild(b);
   }
@@ -11997,15 +12062,15 @@ function aiCompress(file){
 async function aiAddFiles(list){
   const files = Array.from(list||[]).filter(f => f.type.indexOf('image/')===0);
   for(const f of files){
-    if(AI_IMAGES.length >= 10){ showToast('⚠️ 이미지는 한 번에 10장까지입니다.','error'); break; }
-    try { AI_IMAGES.push(await aiCompress(f)); } catch(e){ showToast('❌ '+e.message,'error'); }
+    if(AI_IMAGES.length >= 10){ showToast('이미지는 한 번에 10장까지입니다.','error'); break; }
+    try { AI_IMAGES.push(await aiCompress(f)); } catch(e){ showToast(''+e.message,'error'); }
   }
   aiRenderThumbs();
 }
 function aiRemoveImage(i){ AI_IMAGES.splice(i,1); aiRenderThumbs(); }
 function aiRenderThumbs(){
   el('aiThumbs').innerHTML = AI_IMAGES.map((im,i) =>
-    `<div class="ai-thumb"><img src="${im.thumb}" alt=""><span>${i+1}</span><button onclick="aiRemoveImage(${i})" aria-label="삭제">✕</button></div>`).join('');
+    `<div class="ai-thumb"><img src="${im.thumb}" alt=""><span>${i+1}</span><button onclick="aiRemoveImage(${i})" aria-label="삭제"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>`).join('');
 }
 
 // ── 서버 호출 ────────────────────────────────────────────────────
@@ -12026,13 +12091,13 @@ function aiRun(fn, ...args){
       [fn](...args, SSO.sid);
   }));
 }
-function aiHandleErr(e){ showToast('❌ '+e.message,'error'); }
+function aiHandleErr(e){ showToast(''+e.message,'error'); }
 
 // ── 분석 ─────────────────────────────────────────────────────────
 async function aiAnalyze(){
   if(AI_BUSY) return;
   const text = aiCollectText();
-  if(!AI_IMAGES.length && !text){ showToast('⚠️ 이미지나 텍스트를 넣어 주세요.','error'); return; }
+  if(!AI_IMAGES.length && !text){ showToast('이미지나 텍스트를 넣어 주세요.','error'); return; }
   aiBusy(true, `Gemini가 읽는 중… (${AI_IMAGES.length ? AI_IMAGES.length+'장 · ' : ''}보통 5~30초)`);
   try {
     const r = await aiRun('aiParseFinance', {
@@ -12048,9 +12113,9 @@ async function aiAnalyze(){
     const exFx = aiExFx();
     AI_BATCH = {date:'', fx: exFx || ''};
     if(exFx) aiFxTargets().forEach(it => { it.fx = exFx; it.fxManual = false; });
-    if(r.engine === 'rule') showToast(`⚠️ Gemini를 쓰지 못해 규칙 기반으로 읽었습니다 — ${r.notice||''}`,'error');
-    if(r.ocr && r.ocr.failed) showToast(`⚠️ 이미지 ${r.ocr.failed}장은 글자 인식에 실패했습니다${r.ocr.error ? ' ('+r.ocr.error+')' : ''} — 텍스트로 붙여넣어 주세요.`,'error');
-    else if(!AI_ITEMS.length) showToast('⚠️ 읽을 수 있는 알림톡 메시지를 찾지 못했습니다.','error');
+    if(r.engine === 'rule') showToast(`Gemini를 쓰지 못해 규칙 기반으로 읽었습니다 — ${r.notice||''}`,'error');
+    if(r.ocr && r.ocr.failed) showToast(`이미지 ${r.ocr.failed}장은 글자 인식에 실패했습니다${r.ocr.error ? ' ('+r.ocr.error+')' : ''} — 텍스트로 붙여넣어 주세요.`,'error');
+    else if(!AI_ITEMS.length) showToast('읽을 수 있는 알림톡 메시지를 찾지 못했습니다.','error');
     aiRenderReview(); aiStep('review');
   } catch(e){ aiHandleErr(e); }
   finally { aiBusy(false); }
@@ -12092,7 +12157,7 @@ function aiBatchHtml(){
 }
 function aiBatchNote(exFx){
   return exFx && Math.abs(n(AI_BATCH.fx)-exFx) < 0.001
-    ? `💱 같은 묶음 환전 환율 ${exFx.toLocaleString('ko-KR')} 자동 적용` : '';
+    ? `같은 묶음 환전 환율 ${exFx.toLocaleString('ko-KR')} 자동 적용` : '';
 }
 function aiBatchSetDate(v){
   AI_BATCH.date = v;
@@ -12145,7 +12210,7 @@ function aiCardHtml(it, i){
     body = `<div class="ai-grid"><label>투자자<select onchange="aiSet(${i},'person',this.value)"><option value="">선택</option>${['상은','아영'].map(p => `<option ${p===it.person?'selected':''}>${p}</option>`).join('')}</select></label>${aiField(i,'amount','투자금 (원)',it.amount)}</div>`;
   }
   const chips = [];
-  if(it.status==='ok') chips.push('<span class="ai-chip ok">✅ 등록됨</span>');
+  if(it.status==='ok') chips.push('<span class="ai-chip ok">등록됨</span>');
   if(it.status && it.status!=='ok') chips.push(`<span class="ai-chip dup" title="${aiEsc(it.status)}">실패: ${aiEsc(it.status)}</span>`);
   if(it.dup){ const row = (String(it.dup).match(/행 (\d+)/)||[])[1]; chips.push(`<span class="ai-chip dup" title="${aiEsc(it.dup)}">중복${row ? ' · 행 '+row : ''}</span>`); }
   (it.warnings||[]).filter(w => !(w==='날짜 없음' && it.dateSet) && !(w==='환율 없음' && n(it.fx)>0))
@@ -12208,12 +12273,12 @@ async function aiCommit(){
   const sel = aiSelected(); if(!sel.length) return;
   const bad = sel.map(it => [it, aiInvalid(it)]).filter(x => x[1]);
   if(bad.length){
-    showToast(`⚠️ ${AI_KINDS[bad[0][0].kind]} ${bad[0][0].ticker||''}: ${bad[0][1]}을(를) 확인해 주세요.`,'error');
+    showToast(`${AI_KINDS[bad[0][0].kind]} ${bad[0][0].ticker||''}: ${bad[0][1]}을(를) 확인해 주세요.`,'error');
     el('aiCard'+AI_ITEMS.indexOf(bad[0][0])).scrollIntoView({behavior:'smooth',block:'center'});
     return;
   }
   const dups = sel.filter(x => x.dup);
-  if(dups.length && !(await uiConfirm(`중복 의심 ${dups.length}건이 포함되어 있습니다.\n이미 기록된 거래일 수 있어요. 그래도 등록할까요?`, {title:'⚠️ 중복 의심', okText:'그래도 등록', danger:false}))) return;
+  if(dups.length && !(await uiConfirm(`중복 의심 ${dups.length}건이 포함되어 있습니다.\n이미 기록된 거래일 수 있어요. 그래도 등록할까요?`, {title:'중복 의심', okText:'그래도 등록', danger:false}))) return;
   aiBusy(true, `${sel.length}건 기록 중…`);
   try {
     const r = await aiRun('quickCommit', sel.map(it => ({
@@ -12229,8 +12294,8 @@ async function aiCommit(){
     });
     if(tx){ txLoaded = false; loadTransactions(); }
     if(cf){ cfLoaded = false; loadCashflow(); }
-    if(fail){ aiRenderReview(); showToast(`⚠️ ${ok}건 등록 · ${fail}건 실패 — 카드의 실패 사유를 확인하세요.`,'error'); }
-    else { showToast(`✅ ${ok}건 등록 완료`,'success'); AI_BUSY = false; closeAiModal(); }
+    if(fail){ aiRenderReview(); showToast(`${ok}건 등록 · ${fail}건 실패 — 카드의 실패 사유를 확인하세요.`,'error'); }
+    else { showToast(`${ok}건 등록 완료`,'success'); AI_BUSY = false; closeAiModal(); }
   } catch(e){ aiHandleErr(e); }
   finally { aiBusy(false); }
 }
@@ -12292,7 +12357,7 @@ async function aiCommit(){
 </script>
 <div class="aq-bg" id="aqModal" onclick="if(event.target===this)aqClose()">
   <div class="aq-box" role="dialog" aria-modal="true" aria-label="데이터 조회">
-    <div class="aq-head"><h3>🔎 데이터 조회</h3><button onclick="aqReset()">지우기</button><button onclick="aqClose()" aria-label="닫기">✕</button></div>
+    <div class="aq-head"><h3><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>데이터 조회</h3><button onclick="aqReset()">지우기</button><button onclick="aqClose()" aria-label="닫기"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
     <div class="aq-log" id="aqLog"></div>
     <div class="aq-foot">
       <div class="aq-pick">
@@ -12377,7 +12442,7 @@ function aqSrc(calls){
     var s = label + (extra ? ' '+extra : '') + (per ? ' '+per : '');
     if(seen[s]) return null; seen[s] = 1; return s;
   }).filter(Boolean);
-  return '<div class="aq-src">🔎 '+aqEsc(parts.join(' · '))+'</div>';
+  return '<div class="aq-src">'+uiIcon('search')+' '+aqEsc(parts.join(' · '))+'</div>';
 }
 
 function aqAsk(q){

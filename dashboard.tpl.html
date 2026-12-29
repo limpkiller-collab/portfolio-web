@@ -348,8 +348,10 @@
     var eff = currentW() || targetW();
     var z = window.__APP_ZOOM || 1;
     var tab = isTablet();
-    document.documentElement.classList.toggle('gz', z !== 1 || eff <= 520 || tab);
-    document.documentElement.classList.toggle('tabl', tab && !isLandscape());   /* ★ [v65.17] 태블릿 가운데 열 — [v65.19] 세로 모드만 */
+    var de = document.documentElement;
+    de.classList.toggle('is-tablet', tab);
+    de.classList.toggle('gz', !tab && (z !== 1 || eff <= 520));
+    de.classList.remove('tabl');   /* ★ [v68.4] 태블릿은 zoom·가운데 열 대신 네이티브 반응형 사용 */
     try{
       var b = document.getElementById('zoomBadge');
       if(b) b.textContent = (z !== 1) ? ('z×' + z.toFixed(2)) : '';
@@ -361,6 +363,9 @@
   function tune(){
     if(!document.body){ if(waits++ < 60) requestAnimationFrame(tune); return; }
     if(!isTouch() && !isIPad()){ applyZ(1); mark(); return; }
+    /* ★ [v68.4] 태블릿(iPad 등)은 CSS zoom이 WKWebView에서 아이콘·박스만 과확대시키는 버그가 있고
+       width=device-width 뷰포트가 정상 동작하므로 zoom=1 네이티브 해상도로 렌더한다. */
+    if(isTablet()){ applyZ(1); mark(); return; }
     var t = targetW(), cur = currentW();
     if(!cur){ if(waits++ < 60) requestAnimationFrame(tune); return; }
     var ratio = cur / t;
@@ -379,12 +384,12 @@
   else start();
   window.addEventListener('load', start);
   window.addEventListener('orientationchange', function(){ setTimeout(start, 300); });
-  /* ★ [v65.17] 아이패드는 회전 시 orientationchange 없이 resize만 오는 경우가 있어 함께 처리 */
-  var _rzT = null, _lastLand = null;
+  /* ★ [v68.4] 태블릿 회전·Split View 크기 변경 시 zoom=1 유지 및 클래스 동기화 */
+  var _rzT = null, _lastW = null;
   window.addEventListener('resize', function(){
     if(!isTablet()) return;
-    var l = isLandscape(); if(l === _lastLand) return; _lastLand = l;
-    clearTimeout(_rzT); _rzT = setTimeout(start, 300);
+    var w = window.innerWidth; if(w === _lastW) return; _lastW = w;
+    clearTimeout(_rzT); _rzT = setTimeout(start, 180);
   });
   window.__reZoom = start;
 })();
@@ -2416,6 +2421,99 @@ html.tabl .fab-wrap{right:max(16px, calc(50% - 244px));}
 .mono,.market-badge .val,.market-badge .change,.mkt-pill-val,.mkt-pill-chg,table td{font-family:inherit;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 body{font-variant-numeric:tabular-nums}
 .xls-save-panel .xsp-primary{color:#06201a}[data-theme="light"] .xls-save-panel .xsp-primary{color:#fff}
+/* ★ [v68.4] 태블릿 네이티브 해상도 대응 (zoom=1, 자산관리 시안4 기준 1024px 분기)
+   - 가로(≥1024px): 좌측 플로팅 글라스 사이드바 고정 + 하단 탭바 숨김 + 상단 마켓 배지 1줄
+   - 세로(<1024px): 전체 폭 2열 그리드 + 5등분 마켓 스트립 + 컴팩트 플로팅 하단 6탭 바 */
+html.is-tablet{overflow-x:hidden}
+html.is-tablet body{width:100%;max-width:none;padding:16px 20px;overflow-x:hidden}
+html.is-tablet .header-left h1{font-size:22px}
+html.is-tablet .header-left .subtitle{font-size:12px}
+html.is-tablet .hd-btn{min-height:38px;padding:0 13px;border-radius:12px;font-size:13px}
+html.is-tablet .hd-btn svg{width:16px;height:16px}
+html.is-tablet .sync-chip{min-height:34px;padding:0 11px;font-size:12px}
+html.is-tablet .sync-chip i{width:7px;height:7px}
+html.is-tablet .aq-fab{width:46px;height:46px}
+html.is-tablet .aq-fab svg{width:20px;height:20px}
+html.is-tablet .kpi-card{padding:16px 18px}
+html.is-tablet .kpi-value{font-size:23px}
+html.is-tablet .kpi-label{font-size:12px}
+html.is-tablet .kpi-sub,html.is-tablet .kpi-sub2,html.is-tablet .kpi-change{font-size:12.5px}
+html.is-tablet .card{padding:18px}
+html.is-tablet .card-title{font-size:13px}
+html.is-tablet .chart-box,
+html.is-tablet #sec-chart-asset .chart-box,
+html.is-tablet #sec-cum-ret .chart-box{height:220px!important}
+html.is-tablet #sub-holdings .table-card{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+html.is-tablet #holdingsMobile,html.is-tablet #dashMobile{display:none!important}
+html.is-tablet #sec-grid-container{display:grid}
+html.is-tablet .table-card{overflow-x:auto;-webkit-overflow-scrolling:touch}
+html.is-tablet .modal-backdrop.open{align-items:center;justify-content:center}
+html.is-tablet .modal-box{width:auto!important;max-width:min(720px,90vw)!important;max-height:88vh!important;border-radius:20px}
+html.is-tablet .tx-detail-box{width:min(720px,90vw)!important}
+@media (min-width:1024px){
+  html.is-tablet .sidebar,html.is-tablet .sidebar.sb-hidden{
+    top:16px;left:16px;width:212px;height:calc(100vh - 32px);
+    background:var(--glass);border:1px solid var(--glassline);
+    border-radius:22px;transform:translateX(0)!important;
+  }
+  html.is-tablet[data-theme="light"] .sidebar,html.is-tablet[data-theme="light"] .sidebar.sb-hidden{
+    background:var(--glass);border:1px solid var(--glassline);
+  }
+  html.is-tablet .sb-close,
+  html.is-tablet .tab-nav,
+  html.is-tablet #grp-portfolio .sub-nav,
+  html.is-tablet .mobile-tab-bar{display:none!important}
+  html.is-tablet #dashboard,html.is-tablet #dashboard.sb-open{padding-left:244px!important}
+  html.is-tablet body .modal-backdrop{left:244px}
+  html.is-tablet .header{flex-wrap:wrap;gap:10px 14px}
+  html.is-tablet .header-right{
+    display:flex;width:100%;order:3;gap:18px;justify-content:flex-start;align-items:center;
+    border-top:1px solid var(--border);padding-top:10px;margin-top:2px;flex-wrap:wrap;
+  }
+  html.is-tablet .header-right .market-badge,html.is-tablet .header-right .divider{display:flex}
+  html.is-tablet .mkt-strip{display:none!important}
+  html.is-tablet .fab-wrap{right:22px;bottom:22px}
+  html.is-tablet .toast{bottom:24px}
+  html.is-tablet .sec-grid{gap:14px}
+}
+@media (min-width:1200px){
+  html.is-tablet .sidebar,html.is-tablet .sidebar.sb-hidden{
+    top:18px;left:18px;width:232px;height:calc(100vh - 36px);border-radius:24px;
+  }
+  html.is-tablet #dashboard,html.is-tablet #dashboard.sb-open{padding-left:268px!important}
+  html.is-tablet body .modal-backdrop{left:268px}
+  html.is-tablet .sec-grid{grid-template-columns:repeat(4,1fr);gap:16px}
+  html.is-tablet .sec-wrap[data-span="1"]{grid-column:span 1}
+  html.is-tablet .sec-wrap[data-span="2"]{grid-column:span 2}
+  html.is-tablet .sec-wrap[data-span="3"]{grid-column:span 3}
+  html.is-tablet .sec-wrap[data-span="4"]{grid-column:1/-1}
+}
+@media (max-width:1023px){
+  html.is-tablet body{padding:16px 18px 88px}
+  html.is-tablet .header{flex-wrap:nowrap;gap:10px}
+  html.is-tablet .header-right{display:none!important}
+  html.is-tablet .mkt-strip{
+    display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:8px;margin-bottom:14px;white-space:normal;overflow-x:visible;
+  }
+  html.is-tablet .mkt-pill{margin-right:0;padding:10px 8px;min-width:0}
+  html.is-tablet .mkt-pill-lbl{font-size:11px}
+  html.is-tablet .mkt-pill-val{font-size:15px}
+  html.is-tablet .mkt-pill-chg{font-size:11px}
+  html.is-tablet .mobile-tab-bar{
+    display:flex!important;left:12px;right:12px;
+    bottom:max(10px, env(safe-area-inset-bottom, 0px));
+    border:1px solid var(--glassline);border-radius:22px;padding:6px 8px;
+    box-shadow:var(--shadow-card);background:var(--surface);
+  }
+  html.is-tablet .mtab-item{min-height:48px;padding:4px 4px;font-size:11px;gap:3px;border-radius:14px}
+  html.is-tablet .mtab-item.active{background:rgba(76,92,230,.16);color:#8fa0ff}
+  html.is-tablet[data-theme="light"] .mtab-item.active{background:rgba(63,85,208,.11);color:var(--accent)}
+  html.is-tablet .mtab-svg{width:20px;height:20px}
+  html.is-tablet .fab-wrap{right:18px;bottom:calc(78px + env(safe-area-inset-bottom, 0px))}
+  html.is-tablet .toast{bottom:calc(84px + env(safe-area-inset-bottom, 0px))}
+  html.is-tablet .tab-nav,html.is-tablet #grp-portfolio .sub-nav{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -4110,6 +4208,7 @@ function _zrect(r){ var z = window.__APP_ZOOM || 1; if(!r || z === 1) return r;
   return { left:r.left/z, right:r.right/z, top:r.top/z, bottom:r.bottom/z,
            width:(r.width!=null?r.width:(r.right-r.left))/z, height:(r.height!=null?r.height:(r.bottom-r.top))/z }; }
 function isMobileLayout(){
+  if (document.documentElement.classList.contains('is-tablet')) return window.innerWidth < 1024;
   try { return window.matchMedia('(hover:none), (pointer:coarse), (max-width:1199px)').matches; }
   catch(e){ return window.innerWidth < 1200; }
 }
@@ -9034,7 +9133,7 @@ function renderHoldingsMobile(fetchSpark){
 let _dmBuilt = false;
 function buildDashMobile(){
   if(_dmBuilt) return;
-  if(typeof isMobileLayout === 'function' && !isMobileLayout()) return;
+  if(!document.documentElement.classList.contains('gz')) return;
   const box = el('dashMobile'); if(!box) return;
   box.innerHTML = `
     <div class="dm-head">

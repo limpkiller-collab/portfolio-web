@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <!--
+  ★ 포트폴리오 대시보드 HTML v68.5 (2026.12.30) — AppScript v24.37 + ai.gs v2.8 필요
+  ── v68.5 변경사항 ── ₩ 원화 배당금 Cashflow E열 직접 등록·표시·수정 지원
   ★ 포트폴리오 대시보드 HTML v68.3 (2026.12.28) — AppScript v24.36 + ai.gs v2.7 필요
   ── v68.3 변경사항 ── 📱 아이폰 헤더 글자 흐림 수정
   🐛 제목·기준시각·헤더 버튼만 흐릿하고 바로 아래 마켓 카드부터는 선명했다(사용자 캡처).
@@ -3896,6 +3898,7 @@ function extractDivPerShare(memo) {
   const m = memo.match(/[（(][^)）]*?(\d+\.?\d*)[)）]/);
   return m ? m[1] : '';
 }
+function isDivKrw(r) { return n(r && r.divKrw) > 0 && !(n(r && r.divAmt) > 0); }
 
 // ── 2-레벨 네비게이션 ──────────────────────────────────────────
 function switchMain(group) {
@@ -6316,7 +6319,7 @@ function applyMonthlyCashKpi(cfArr){
   const { prevVal, nominal, ym } = ctx;
   const inMonth=r=>((r.date||'').replace(/\./g,'-').slice(0,7)===ym);
   let divKrw=0, invKrw=0;
-  (cfArr||[]).forEach(r=>{ if(!inMonth(r))return; const t=cfTypeOf(r); if(t==='배당금')divKrw+=n(r.divAmt)*CURRENT_FX; else if(t==='투자금')invKrw+=n(r.investKrw); });
+  (cfArr||[]).forEach(r=>{ if(!inMonth(r))return; const t=cfTypeOf(r); if(t==='배당금')divKrw+=n(r.divKrw)+n(r.divAmt)*CURRENT_FX; else if(t==='투자금')invKrw+=n(r.investKrw); });
   const net=(nominal!==null)?(nominal-invKrw):null;
   const netRet=(net!==null&&prevVal>0)?(net/prevVal):null;
   const netEl=el('kpi-monthly-net');
@@ -8372,8 +8375,13 @@ function exportCfXlsx(btn){
     const type = cfTypeOf(r);
     let krw = '', usd = '', rate = '', stock = '';
     if(type === '배당금'){
-      usd = _xlsN(r.divAmt);
-      krw = Math.round(_xlsN(r.divAmt) * _xlsN(CURRENT_FX));   // 표와 동일하게 현재 환율로 환산
+      if(isDivKrw(r)){
+        usd = '';
+        krw = Math.round(_xlsN(r.divKrw));
+      } else {
+        usd = _xlsN(r.divAmt);
+        krw = Math.round(_xlsN(r.divAmt) * _xlsN(CURRENT_FX));   // 표와 동일하게 현재 환율로 환산
+      }
       stock = (typeof extractDivStock === 'function') ? (extractDivStock(r.memo) || '') : '';
     } else if(type === '환전'){
       krw = -_xlsN(r.exKrw);            // 표의 빨간 음수 표기와 부호를 맞춤(원화 유출)
@@ -8557,7 +8565,7 @@ function renderDivView(divRows) {
     const y=r.date.slice(0,4);
     if(!yearMap[y]) yearMap[y]={usd:0,krw:0};
     yearMap[y].usd+=n(r.divAmt);
-    yearMap[y].krw+=n(r.divAmt)*CURRENT_FX;
+    yearMap[y].krw+=n(r.divKrw)+n(r.divAmt)*CURRENT_FX;
   });
   const years=Object.keys(yearMap).sort().reverse();
   if(years.length) {
@@ -8570,6 +8578,7 @@ function renderDivView(divRows) {
   let rows = applyPeriodFilter(divRows);
   if(divStockFilter!=='all') rows=rows.filter(r=>extractDivStock(r.memo)===divStockFilter);
   const totalUsd = rows.reduce((s,r)=>s+n(r.divAmt), 0);
+  const totalDirectKrw = rows.reduce((s,r)=>s+n(r.divKrw), 0);
 
   // 기간 & 배당주식 필터 + 합계 표시
   const stocks=[...new Set(divRows.map(r=>extractDivStock(r.memo)).filter(Boolean))];
@@ -8584,17 +8593,27 @@ function renderDivView(divRows) {
         <option value="all">전체</option>
         ${stocks.map(s=>`<option value="${s}" ${divStockFilter===s?'selected':''}>${s}</option>`).join('')}
       </select>
-      <span style="margin-left:auto;font-size:14px;font-weight:700;color:var(--green)">합계 $${totalUsd.toFixed(2)}</span>
+      <span style="margin-left:auto;font-size:14px;font-weight:700;color:var(--green)">합계 $${totalUsd.toFixed(2)}${totalDirectKrw>0?` + ${fmtKrw(totalDirectKrw)}`:''}</span>
     </div>`;
 
   el('cfCount').textContent=`${rows.length}건`;
   if(!rows.length){el('cfTableArea').innerHTML='<div class="tab-loading">배당금 내역이 없습니다.</div>';return;}
 
   el('cfTableArea').innerHTML=`<div class="table-wrap"><table class="${cfEditMode?'edit-mode':''}"><thead><tr>
-    <th>날짜</th><th>배당주식</th><th>주당배당금 ($)</th><th>USD 금액</th><th>KRW 금액</th>
+    <th>날짜</th><th>배당주식</th><th>주당배당금</th><th>USD 금액</th><th>KRW 금액</th>
   </tr></thead><tbody>${rows.map(r=>{
     const stock=extractDivStock(r.memo);
     const perShare=extractDivPerShare(r.memo);
+    if(isDivKrw(r)){
+      const dkrw=n(r.divKrw);
+      return `<tr data-row="${r.rowNum}" class="cf-data-row">
+      <td style="color:var(--muted)">${r.date}</td>
+      <td><b>${stock||'-'}</b></td>
+      <td style="color:var(--yellow)">${perShare?'₩'+Number(perShare).toLocaleString('ko-KR'):'-'}</td>
+      <td style="color:var(--muted)">-</td>
+      <td class="pos" title="₩${Math.round(dkrw).toLocaleString('ko-KR')}">${fmtKrw(dkrw)}</td>
+    </tr>`;
+    }
     const usd=n(r.divAmt);
     const krw=usd*CURRENT_FX;
     return `<tr data-row="${r.rowNum}" class="cf-data-row">
@@ -8671,7 +8690,15 @@ function renderAllCfTable(all){
   </tr></thead><tbody>${all.map(r=>{
     const type=cfTypeOf(r);
     let krwAmt='',usdAmt='',rate='',memo=r.memo||'';
-    if(type==='배당금'){usdAmt=`<span class="pos">$${n(r.divAmt).toFixed(2)}</span>`;krwAmt=fmtKrw(n(r.divAmt)*CURRENT_FX);}
+    if(type==='배당금'){
+      if(isDivKrw(r)){
+        usdAmt='';
+        krwAmt=`<span class="pos" title="₩${Math.round(n(r.divKrw)).toLocaleString('ko-KR')}">${fmtKrw(n(r.divKrw))}</span>`;
+      } else {
+        usdAmt=`<span class="pos">$${n(r.divAmt).toFixed(2)}</span>`;
+        krwAmt=fmtKrw(n(r.divAmt)*CURRENT_FX);
+      }
+    }
     else if(type==='환전'){krwAmt=`<span class="neg">${fmtKrw(n(r.exKrw))}</span>`;usdAmt=`<span class="pos">$${n(r.exUsd).toFixed(2)}</span>`;rate=`₩${n(r.fxRate).toLocaleString()}`;}
     else if(type==='투자금'){krwAmt=fmtKrw(n(r.investKrw));}
     return `<tr data-row="${r.rowNum}" class="cf-data-row"><td style="color:var(--muted)">${r.date}</td><td>${typeBadge(r)}</td><td style="color:var(--muted);font-size:13px">${memo}</td><td>${krwAmt}</td><td>${usdAmt}</td><td style="color:var(--muted)">${rate}</td></tr>`;
@@ -9502,8 +9529,11 @@ function fillCfFields(type,r){
     // memo: "배당금입금 - TICKER(주당 PERSHARE)" 파싱
     const stock=extractDivStock(r.memo)||'';
     const perShare=extractDivPerShare(r.memo)||'';
+    const krwDiv=isDivKrw(r);
+    if(el('cf-div-cur')) el('cf-div-cur').value=krwDiv?'KRW':'USD';
+    updateCfDivLabels();
     if(el('cf-ticker')) el('cf-ticker').value=stock;
-    if(el('cf-div-amt')) el('cf-div-amt').value=n(r.divAmt);
+    if(el('cf-div-amt')) el('cf-div-amt').value=krwDiv?n(r.divKrw):n(r.divAmt);
     if(el('cf-div-per')) el('cf-div-per').value=perShare;
   } else if(type==='환전'){
     if(el('cf-ex-amt')) el('cf-ex-amt').value=n(r.exUsd);
@@ -9533,10 +9563,11 @@ async function submitCashflowUpdate(){
     let payload={action:'updateCashflow',rowNum,cfType:currentCfType,date};
     if(currentCfType==='배당금'){
       const ticker=el('cf-ticker').value.trim().toUpperCase();
+      const currency=el('cf-div-cur')?.value==='KRW'?'KRW':'USD';
       const divAmt=parseFloat(el('cf-div-amt').value);
       const divPer=parseFloat(el('cf-div-per').value)||0;
       if(!ticker||!divAmt) throw new Error('배당 주식과 금액을 입력해 주세요.');
-      payload={...payload,ticker,divAmount:divAmt,divPerShare:divPer};
+      payload={...payload,ticker,currency,divAmount:divAmt,divPerShare:divPer};
     } else if(currentCfType==='환전'){
       const exAmt=parseFloat(el('cf-ex-amt').value);
       const exRate=parseFloat(el('cf-ex-rate').value);
@@ -9597,9 +9628,10 @@ function renderCfFields(type){
       <div class="form-group"><label>날짜</label><input type="date" id="cf-date" value="${today}" onclick="tryPicker(this)"></div>
       <div class="form-group"><label>배당 주식</label><input type="text" id="cf-ticker" list="cf-tl" placeholder="티커" style="text-transform:uppercase"><datalist id="cf-tl">${ALL_HOLDINGS.map(h=>`<option value="${h.ticker}">`).join('')}</datalist></div>
     </div>
+    <div class="form-group"><label>통화</label><select id="cf-div-cur" onchange="updateCfDivLabels()"><option value="USD">USD ($)</option><option value="KRW">KRW (₩ · E열 원화 저장)</option></select></div>
     <div class="form-row2">
-      <div class="form-group"><label>배당금액 ($)</label><input type="number" id="cf-div-amt" placeholder="0.00" min="0" step="0.01"></div>
-      <div class="form-group"><label>주당배당금액 ($)</label><input type="number" id="cf-div-per" placeholder="0.0000" min="0" step="0.0001"></div>
+      <div class="form-group"><label id="cf-div-amt-label">배당금액 ($)</label><input type="number" id="cf-div-amt" placeholder="0.00" min="0" step="0.01"></div>
+      <div class="form-group"><label id="cf-div-per-label">주당배당금액 ($)</label><input type="number" id="cf-div-per" placeholder="0.0000" min="0" step="0.0001"></div>
     </div>`;
   } else if(type==='환전'){
     html=`<div class="form-group"><label>날짜</label><input type="date" id="cf-date" value="${today}" onclick="tryPicker(this)"></div>
@@ -9616,6 +9648,15 @@ function renderCfFields(type){
     <div class="form-group"><label>투자금액 (₩)</label><input type="text" id="cf-invest-amt" placeholder="0" inputmode="numeric" oninput="formatInvestAmt(this)"></div>`;
   }
   el('cf-dynamic-fields').innerHTML=html;
+}
+function updateCfDivLabels(){
+  const krw = el('cf-div-cur')?.value === 'KRW';
+  const al = el('cf-div-amt-label'), pl = el('cf-div-per-label');
+  const ai = el('cf-div-amt'), pi = el('cf-div-per');
+  if(al) al.textContent = krw ? '배당금액 (원)' : '배당금액 ($)';
+  if(pl) pl.textContent = krw ? '주당배당금액 (원)' : '주당배당금액 ($)';
+  if(ai){ ai.placeholder = krw ? '0' : '0.00'; ai.step = krw ? '1' : '0.01'; }
+  if(pi){ pi.placeholder = krw ? '0' : '0.0000'; pi.step = krw ? '1' : '0.0001'; }
 }
 function updateExPreview(){
   const amt=parseFloat(document.getElementById('cf-ex-amt')?.value)||0;
@@ -9635,10 +9676,11 @@ async function submitCashflow(){
     let payload={action:'addCashflow',cfType:currentCfType,date};
     if(currentCfType==='배당금'){
       const ticker=el('cf-ticker').value.trim().toUpperCase();
+      const currency=el('cf-div-cur')?.value==='KRW'?'KRW':'USD';
       const divAmt=parseFloat(el('cf-div-amt').value);
       const divPer=parseFloat(el('cf-div-per').value)||0;
       if(!ticker||!divAmt) throw new Error('배당 주식과 금액을 입력해 주세요.');
-      payload={...payload,ticker,divAmount:divAmt,divPerShare:divPer};
+      payload={...payload,ticker,currency,divAmount:divAmt,divPerShare:divPer};
     } else if(currentCfType==='환전'){
       const exAmt=parseFloat(el('cf-ex-amt').value);
       const exRate=parseFloat(el('cf-ex-rate').value);
@@ -12322,7 +12364,13 @@ function aiCardHtml(it, i){
       ${aiField(i,'fx','적용환율 (₩/$)',it.fx)}
     </div><div class="ai-calc" id="aiCalc${i}">${aiCalcText(it)}</div>`;
   } else if(it.kind==='dividend'){
-    body = `<div class="ai-grid">${aiField(i,'ticker','종목',it.ticker,'text','style="text-transform:uppercase"')}${aiField(i,'amount','배당금 ($)',it.amount)}${aiField(i,'perShare','주당 ($)',it.perShare)}</div>`;
+    const krw = it.currency==='KRW';
+    body = `<div class="ai-grid">
+      ${aiField(i,'ticker','종목',it.ticker,'text','style="text-transform:uppercase"')}
+      <label>통화<select onchange="aiSet(${i},'currency',this.value,true)"><option value="USD" ${!krw?'selected':''}>USD</option><option value="KRW" ${krw?'selected':''}>KRW</option></select></label>
+      ${aiField(i,'amount',krw?'배당금 (원)':'배당금 ($)',it.amount)}
+      ${aiField(i,'perShare',krw?'주당 (원)':'주당 ($)',it.perShare)}
+    </div><div class="ai-calc" id="aiCalc${i}">${aiCalcText(it)}</div>`;
   } else if(it.kind==='exchange'){
     body = `<div class="ai-grid">${aiField(i,'amount','환전금액 ($)',it.amount)}${aiField(i,'rate','적용환율',it.rate)}<label>원화 (자동)<input disabled id="aiCalc${i}" value="${aiCalcText(it)}"></label></div>`;
   } else if(it.kind==='invest'){
@@ -12347,6 +12395,11 @@ function aiCardHtml(it, i){
   </div>`;
 }
 function aiCalcText(it){
+  if(it.kind==='dividend'){
+    const a = n(it.amount); if(!a) return '';
+    if(it.currency==='KRW') return `원화 ${Math.round(a).toLocaleString('ko-KR')}원 (Cashflow E열 저장)` + (AI_FX ? ` · 약 $${(a/AI_FX).toFixed(2)}` : '');
+    return `달러 $${a.toFixed(2)}` + (AI_FX ? ` · 약 ${fmtKrw(a*AI_FX)}` : '');
+  }
   if(it.kind==='exchange'){ const k = n(it.amount)*n(it.rate); return k ? Math.round(k).toLocaleString('ko-KR')+'원' : ''; }
   const amt = n(it.qty)*n(it.price) + n(it.fee);
   if(!amt) return '';
@@ -12368,6 +12421,7 @@ function aiSetKind(i, k){
   it.kind = k;
   if(k==='skip') it.on = false;
   if((k==='buy'||k==='sell') && !it.fx){ it.fx = n(AI_BATCH.fx) || AI_FX; it.currency = it.currency||'USD'; it.fee = it.fee||0; }
+  if(k==='dividend' && !it.currency){ it.currency = /^\d{6}$/.test(String(it.ticker||'').trim()) ? 'KRW' : 'USD'; }
   el('aiCard'+i).outerHTML = aiCardHtml(it,i);
   if(k==='exchange') aiSyncExFx();
   aiUpdateCommitBtn();

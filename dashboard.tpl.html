@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <!--
+  ★ 포트폴리오 대시보드 HTML v68.7 (2027.01.02) — AppScript v24.37 + ai.gs v2.8 필요
+  ── v68.7 변경사항 ── 29~31일에 목표 달성 예상월·시장 비교 기준월이 한 달 밀리던 오류, 시뮬레이션 표의 13개월째 이후 투자금 표시 수정
   ★ 포트폴리오 대시보드 HTML v68.6 (2026.12.31) — AppScript v24.37 + ai.gs v2.8 필요
   ── v68.6 변경사항 ── AI 배당금 카드 2×2 배치 + Cashflow 배당금 USD 합계 천 단위 콤마
   ★ 포트폴리오 대시보드 HTML v68.5 (2026.12.30) — AppScript v24.37 + ai.gs v2.8 필요
@@ -4661,6 +4663,7 @@ function renderMarketCompare(mrh, period) {
   //   - refYm = 조회일 -1M, startYm = refYm -nMonth
   //   - filtered = startYm ~ refYm (양쪽 포함)
   const refDate = new Date();
+  refDate.setDate(1);   // 31일에 한 달을 빼면 짧은 달을 건너뛴다
   refDate.setMonth(refDate.getMonth() - 1);
   const refYm = `${refDate.getFullYear()}-${String(refDate.getMonth()+1).padStart(2,'0')}`;
 
@@ -5139,11 +5142,13 @@ function runGoalSimulation(startAsset, goalKrw, method, monthlyHistory, monthlyD
   let monthIdx = 0;
   const milestoneTracker = {}; // tracks first time each 억 milestone is hit
   const baseDate = new Date();
+  baseDate.setDate(1);   // 29~31일에 달을 더하면 짧은 달을 건너뛴다
 
   while (asset < goalKrw && monthCount < 600) {
     const retRate = btReturns ? btReturns[monthIdx % btReturns.length] : monthlyReturnRate;
     const startA = asset;
     const profit = asset * retRate;
+    const investNow = invest;
     asset = asset * (1 + retRate) + invest + monthlyDiv;
     monthCount++;
     monthIdx++;
@@ -5178,7 +5183,7 @@ function runGoalSimulation(startAsset, goalKrw, method, monthlyHistory, monthlyD
       startAsset: startA,
       returnRate: retRate,
       profit,
-      invest: monthCount <= 12 ? monthlyInvest : invest / (1 + investGrowthRate/100),
+      invest: investNow,
       div: monthlyDiv,
       endAsset: asset,
       pctOfGoal,
@@ -5190,7 +5195,7 @@ function runGoalSimulation(startAsset, goalKrw, method, monthlyHistory, monthlyD
 
   let achieveDate = null;
   if (monthCount < 600 && monthCount > 0) {
-    achieveDate = new Date();
+    achieveDate = new Date(baseDate);
     achieveDate.setMonth(achieveDate.getMonth() + monthCount);
   }
 
@@ -5282,6 +5287,7 @@ function renderGoalTracker(totalKrw,monthlyHistory){
 
     if(monthCount<600&&monthCount>0){
       const achieveDate=new Date();
+      achieveDate.setDate(1);
       achieveDate.setMonth(achieveDate.getMonth()+monthCount);
       const yStr=achieveDate.getFullYear();
       const mStr=String(achieveDate.getMonth()+1).padStart(2,'0');
@@ -12124,7 +12130,7 @@ function renderExecTracker(){
 
 
 /* [v62.11] 배포 확인용 빌드 마커 — 콘솔에서 window.__BUILD__ 로 확인 */
-window.__BUILD__='v68.3';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
+window.__BUILD__='v68.7';   // ★ [v62.17] v62.12~16에서 갱신 누락돼 v62.11에 멈춰 있던 것을 정정
 </script>
 
 <script>
